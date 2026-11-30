@@ -13,6 +13,6 @@
     "@kritzel/shared": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7"
+    "@types/node": "^26.6.11"
   }
 }

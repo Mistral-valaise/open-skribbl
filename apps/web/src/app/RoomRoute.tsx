@@ -21,7 +21,14 @@ import { Wordmark } from '../ui/Wordmark.js';
 const NOTICE_ICON = { size: 32, strokeWidth: 1.5, 'aria-hidden': true } as const;
 
 /** Failures the visitor can fix on the join form; the others end on a notice. */
-const RETRY_ON_FORM: readonly JoinFailure[] = ['room_full', 'invalid_nickname', 'invalid_avatar'];
+const RETRY_ON_FORM: readonly JoinFailure[] = [
+  'room_full',
+  'room_locked',
+  'password_required',
+  'wrong_password',
+  'invalid_nickname',
+  'invalid_avatar',
+];
 
 function HomeLink() {
   return (
@@ -88,8 +95,8 @@ export function RoomRoute({ code }: { code: string }) {
     void lookUpRoom(code, abort.signal).then((result) => {
       if (abort.signal.aborted) return;
       setLookup(result);
-      if (result === 'missing') clearSession(code);
-      if (result !== 'found') return;
+      if (result.status === 'missing') clearSession(code);
+      if (result.status !== 'found') return;
 
       // A seat from before a reload is resumed; a room just created is joined right away.
       const stored = loadSession(code);
@@ -108,11 +115,13 @@ export function RoomRoute({ code }: { code: string }) {
     leaveRoom();
     navigate('/');
   };
-  const join = (nickname: string, role: Role) => joinRoom({ code, nickname, role });
+  const join = (nickname: string, role: Role, password?: string) =>
+    joinRoom({ code, nickname, role, password });
 
   if (lookup === 'checking') return <Loading text={t('room.checking')} />;
-  if (lookup === 'missing' || failure === 'room_not_found') return <RoomNotFound code={code} />;
-  if (lookup === 'unreachable') {
+  if (lookup.status === 'missing' || failure === 'room_not_found')
+    return <RoomNotFound code={code} />;
+  if (lookup.status === 'unreachable') {
     return (
       <StatusPage>
         <Notice
@@ -167,10 +176,14 @@ export function RoomRoute({ code }: { code: string }) {
   }
 
   if (status === 'idle' || failure) {
+    const requiresPassword =
+      lookup.hasPassword || failure === 'password_required' || failure === 'wrong_password';
     return (
       <JoinForm
         code={code}
         onJoin={join}
+        requiresPassword={requiresPassword}
+        locked={lookup.locked}
         error={
           failure
             ? { title: t(`failure.${failure}.title`), body: t(`failure.${failure}.body`) }

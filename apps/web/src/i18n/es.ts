@@ -300,4 +300,53 @@ export const es: Messages = {
   'error.rate_limited': 'Un poco más despacio.',
   'error.drawing_limit': 'Este dibujo está lleno. Deshaz algo o vacía el lienzo para seguir.',
   'error.invalid_op': 'No se pudo dibujar ese trazo.',
+  'error.room_locked': 'Esta sala está bloqueada.',
+  'error.password_required': 'Esta sala necesita contraseña.',
+  'error.wrong_password': 'Esa contraseña no es correcta.',
+
+  'join.password': 'Contraseña de la sala',
+  'join.passwordPlaceholder': 'Introduce la contraseña',
+  'join.passwordHint': 'Pide la contraseña al anfitrión.',
+  'join.lockedNotice': 'El anfitrión ha bloqueado esta sala.',
+
+  'failure.room_locked.title': 'Esta sala está bloqueada',
+  'failure.room_locked.body': 'El anfitrión ha cerrado el acceso a nuevos visitantes.',
+  'failure.password_required.title': 'Contraseña necesaria',
+  'failure.password_required.body': 'Introduce la contraseña de la sala para entrar.',
+  'failure.wrong_password.title': 'Contraseña incorrecta',
+  'failure.wrong_password.body': 'Comprueba la contraseña con el anfitrión e inténtalo otra vez.',
+
+  'lobby.transferHost': 'Hacer anfitrión a {name}',
+  'lobby.switchToSpectator': 'Cambiar a espectador',
+  'lobby.switchToPlayer': 'Cambiar a jugador',
+
+  'roomAccess.title': 'Acceso a la sala',
+  'roomAccess.lock': 'Bloquear sala',
+  'roomAccess.lockHint': 'Impide que entren nuevos jugadores o espectadores.',
+  'roomAccess.lockedStatus': 'Sala bloqueada',
+  'roomAccess.unlockedStatus': 'Sala abierta',
+  'roomAccess.passwordSet': 'Contraseña activa',
+  'roomAccess.noPassword': 'Sin contraseña',
+  'roomAccess.passwordLabel': 'Contraseña de la sala',
+  'roomAccess.passwordPlaceholder': 'Nueva contraseña…',
+  'roomAccess.setPassword': 'Guardar',
+  'roomAccess.clearPassword': 'Quitar',
+
+  'host.controls': 'Controles del anfitrión',
+  'host.pause': 'Pausar',
+  'host.resume': 'Reanudar',
+  'host.skipTurn': 'Saltar turno',
+  'host.lockRoom': 'Bloquear sala',
+  'host.unlockRoom': 'Desbloquear sala',
+  'host.returnToLobby': 'Volver a la sala de espera',
+
+  'game.pausedTitle': 'Partida en pausa',
+  'game.pausedHint': 'Esperando a que el anfitrión reanude.',
+
+  'system.turn_skipped': 'El anfitrión ha saltado el turno',
+  'system.game_paused': 'El anfitrión ha pausado la partida',
+  'system.game_resumed': 'La partida se ha reanudado',
+  'system.returned_to_lobby': 'El anfitrión ha vuelto a la sala de espera',
+
+  'turnEnd.reason.host_skipped': 'Turno saltado por el anfitrión',
 };

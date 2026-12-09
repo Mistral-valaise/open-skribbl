@@ -17,7 +17,8 @@ A self-hosted party game exposed on the public internet must withstand hostile b
 - Every WebSocket message class (drawing, chat, gallery queries, settings updates, likes, reactions and control commands) and the room lookup HTTP endpoint (`GET /api/rooms/:code`) are rate-limited. Per-address HTTP rate-limit tables evict idle entries by TTL and LRU instead of wiping all buckets at once.
 - Room codes are generated with a cryptographically secure, unbiased integer generator (`crypto.randomInt`).
 - Per-room memory budgets bound retained gallery drawings and kicked client identifiers in the pure game reducer so long or adversarial games cannot grow memory without limit, while preserving turn metadata, rankings and scores. Stroke point batching avoids quadratic copying while preserving reducer purity and immutability.
-- Every HTTP response carries hardened security headers, and player secrets (words, custom words, chat messages, guesses, nicknames and session tokens) never appear in server logs, HTTP responses or unauthorised WebSocket views.
+- Every HTTP response carries hardened security headers, and player secrets (words, custom words, chat messages, guesses, nicknames, room passwords, password hashes and session tokens) never appear in server logs, HTTP responses or unauthorised WebSocket views.
+- Hosts can optionally protect a room with a password (`room.password.set`) or lock the room against new joins (`room.lock`) in either the lobby or an active game. Valid non-revoked reconnect tokens retain their seat across locks and passwords, while kicked clients can never bypass them. Password attempts are rate-limited per IP and room, and host migration preserves lock/password settings and safely resumes paused games if the host leaves.
 
 ## Rules
 
@@ -61,12 +62,32 @@ All variables are optional; invalid values stop start-up with a `ConfigError` na
   - `settings.update`: burst `10`, refill `2/s`
   - `like.set`: burst `5`, refill `1/s`
   - `reaction.send`: burst `5`, refill `1/s`
-  - Other control messages (`game.start`, `game.playAgain`, `player.kick`, `word.choose`): burst `10`, refill `2/s`
+  - Other control messages (`game.start`, `game.playAgain`, `game.pause`, `game.resume`, `game.returnToLobby`, `turn.skip`, `player.kick`, `player.role.set`, `host.transfer`, `room.lock`, `room.password.set`, `word.choose`): burst `10`, refill `2/s`
 - HTTP per-IP rate limits (`HTTP_RATE_LIMITS` in `packages/shared`):
   - `POST /api/rooms`: `10` per minute
   - `GET /api/rooms/:code`: `30` per minute (returns `429` `{ "error": "rate_limited" }`)
   - `POST /api/telemetry`: `30` per minute (spec 015)
+- Room password authentication rate limit: per `(client IP, room code)` token bucket of `5` attempts per minute (`HTTP_RATE_LIMITS.roomAuthPerMinute`), backed by `BoundedBucketMap` (TTL/LRU eviction); excess attempts return `rate_limited`.
 - Per-IP HTTP bucket tables use bounded LRU + TTL eviction (`maxBuckets = 10_000`, `bucketTtlMs = 600_000`) and never clear all active buckets at once.
+
+### Room access control (passwords and locks)
+
+- **Room password (`room.password.set`)**:
+  - Host-only, allowed in lobby or active game; maximum length `ROOM_PASSWORD_MAX_LENGTH` (`64`). Setting `null` or empty/whitespace clears the password.
+  - Stored exclusively on the server `Room` instance as a per-room 16-byte random salt + 32-byte `crypto.scryptSync` derived key (`N=16384, r=8, p=1`), verified with `crypto.timingSafeEqual`. Plaintext passwords and hashes never enter `RoomState`, `viewFor`, URLs, client storage, HTTP responses, logs or telemetry; `RoomView` and `GET /api/rooms/:code` expose only `hasPassword: boolean`.
+  - New joins without a password receive `password_required`; new joins with a wrong password receive `wrong_password`.
+- **Room lock (`room.lock`)**:
+  - Host-only, allowed in lobby or active game. `RoomView` and `GET /api/rooms/:code` expose `locked: boolean`.
+  - Blocks all new player and spectator joins with `room_locked`.
+- **Join precedence**:
+  1. Valid non-revoked `sessionToken` belonging to an existing non-banned seat resumes the seat even when the room is locked or password-protected.
+  2. Banned `clientId` (kicked) is always refused with `kicked` and cannot bypass lock or password.
+  3. Locked room refuses new joins with `room_locked`.
+  4. Password-protected room enforces the per-IP/room auth rate limit and requires a valid password (`password_required` / `wrong_password`).
+- **Host-only command enforcement**:
+  - Non-host participants sending `room.lock`, `room.password.set`, `turn.skip`, `game.pause`, `game.resume`, `game.returnToLobby`, `host.transfer`, or `player.kick` are rejected server-side with `not_allowed`.
+- **Host migration**:
+  - When the host leaves or expires, `locked` and the room password remain intact. If the game was paused, the pure reducer safely resumes the game so the room cannot remain stuck paused.
 
 ### Room codes
 
@@ -107,6 +128,11 @@ All variables are optional; invalid values stop start-up with a `ConfigError` na
 - **AC-014-12** Every HTTP response includes `Permissions-Policy`, `X-Frame-Options: DENY` and `form-action 'self'` in `Content-Security-Policy` alongside existing security headers.
 - **AC-014-13** Privacy regression tests using unique sentinel secrets verify that raw secret words, custom words, chat messages, guesses, nicknames and session tokens never appear in server logs, HTTP responses or unauthorised WebSocket views.
 - **AC-014-14** `SECURITY.md` and `docs/HOSTING.md` document the threat model, `ALLOWED_ORIGINS`, proxy hardening, connection/backpressure limits and per-room memory budgets.
+- **AC-014-15** The host can set or clear an optional room password in the lobby or during a game; the server stores only a salted `crypto.scryptSync` hash verified with `crypto.timingSafeEqual`, and neither the plaintext password nor its hash ever enters `RoomState`, `viewFor`, URLs, HTTP responses, logs or telemetry.
+- **AC-014-16** Joining a password-protected room without a password fails with `password_required`, joining with an incorrect password fails with `wrong_password`, and repeated attempts from the same IP and room trigger per-IP/room brute-force rate limiting (`rate_limited`).
+- **AC-014-17** The host can lock and unlock the room (`room.lock`): when locked, new player and spectator joins are rejected with `room_locked`, valid non-revoked reconnect tokens retain their existing seat across locks and passwords, and kicked/revoked tokens or banned `clientId`s cannot bypass lock or password checks.
+- **AC-014-18** Non-host participants sending `room.lock`, `room.password.set`, `turn.skip`, `game.pause`, `game.resume`, `game.returnToLobby`, `host.transfer`, or `player.kick` are rejected server-side with `not_allowed` and cause no state mutation.
+- **AC-014-19** Host migration preserves room lock and password settings and safely resumes a paused game if the departing host leaves while paused.
 
 ## Out of scope
 

@@ -1,7 +1,8 @@
 import type { ParticipantView, RoomView } from '@kritzel/shared';
-import { Check, ChevronDown, ChevronUp, Crown, Eye, Pencil, Unplug } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Crown, Eye, Pencil, Unplug, UserMinus } from 'lucide-react';
 import { useState } from 'react';
 import { t } from '../../i18n/index.js';
+import { send } from '../../store/session.js';
 import { Avatar } from '../../ui/Avatar.js';
 import { cx } from '../../ui/cx.js';
 import { IconButton, ICON } from '../../ui/IconButton.js';
@@ -68,6 +69,7 @@ const rowAttributes = (player: ParticipantView, state: RowState) => ({
 
 function ScoreRow({ view, player }: { view: RoomView; player: ParticipantView }) {
   const state = rowState(view, player);
+  const canKick = view.hostId === view.you.id && !state.isYou;
   return (
     <li
       {...rowAttributes(player, state)}
@@ -106,6 +108,16 @@ function ScoreRow({ view, player }: { view: RoomView; player: ParticipantView })
         </span>
       </div>
       <Badges player={player} {...state} />
+      {canKick ? (
+        <IconButton
+          data-testid="scoreboard-kick-button"
+          label={t('lobby.kick', { name: player.nickname })}
+          icon={<UserMinus size={16} strokeWidth={1.75} aria-hidden />}
+          tone="danger"
+          className="-mr-1 size-8"
+          onClick={() => send({ type: 'player.kick', playerId: player.id })}
+        />
+      ) : null}
     </li>
   );
 }

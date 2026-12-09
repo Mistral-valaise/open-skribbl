@@ -188,6 +188,12 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     maxEntries: HTTP_RATE_LIMITS.maxBuckets,
     ttlMs: HTTP_RATE_LIMITS.bucketTtlMs,
   });
+  const authBuckets = new BoundedBucketMap({
+    burst: HTTP_RATE_LIMITS.roomAuthPerMinute,
+    perSecond: HTTP_RATE_LIMITS.roomAuthPerMinute / 60,
+    maxEntries: HTTP_RATE_LIMITS.maxBuckets,
+    ttlMs: HTTP_RATE_LIMITS.bucketTtlMs,
+  });
 
   server.post('/api/rooms', async (request, reply) =>
     http.within(request, () =>
@@ -237,7 +243,13 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     }
     const room = registry.get(request.params.code);
     if (!room) return reply.code(404).send({ error: 'room_not_found' });
-    return { exists: true, code: room.code, phase: room.state.phase };
+    return {
+      exists: true,
+      code: room.code,
+      phase: room.state.phase,
+      locked: room.state.locked,
+      hasPassword: room.state.hasPassword,
+    };
   });
 
   const rum = (options.rum ?? false) && telemetry.enabled;
@@ -303,6 +315,8 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
         preJoinTimeoutMs,
         heartbeatIntervalMs,
         maxBufferedBytes,
+        clientIp: request.ip,
+        authBuckets,
       });
     },
   );

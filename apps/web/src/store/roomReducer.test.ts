@@ -16,6 +16,10 @@ function view(phase: Phase, patch: Partial<RoomView> = {}): RoomView {
     code: 'ABC234',
     phase,
     hostId: 'p1',
+    locked: false,
+    hasPassword: false,
+    paused: false,
+    pauseRemainingMs: null,
     you: { id: 'p2', role: 'player', like: null },
     settings: defaultSettings(),
     customWordCount: 0,
@@ -194,5 +198,14 @@ describe('reduceServerMessage', () => {
     );
     expect(result.error).toBe('rate_limited');
     expect(result.data).toBe(INITIAL_ROOM_DATA);
+  });
+
+  it('AC-013-06: room_locked, password_required and wrong_password transition cleanly to join failures without losing existing behavior', () => {
+    for (const code of ['room_locked', 'password_required', 'wrong_password'] as const) {
+      const result = reduceServerMessage(INITIAL_ROOM_DATA, { type: 'error', code }, NOW);
+      expect(result.data.status).toBe('failed');
+      expect(result.data.failure).toBe(code);
+      expect(result.error).toBeUndefined();
+    }
   });
 });

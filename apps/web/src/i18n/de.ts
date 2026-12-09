@@ -302,4 +302,53 @@ export const de: Messages = {
   'error.rate_limited': 'Nicht ganz so schnell.',
   'error.drawing_limit': 'Diese Zeichnung ist voll. Mach etwas rückgängig oder leere die Fläche.',
   'error.invalid_op': 'Dieser Strich konnte nicht gezeichnet werden.',
+  'error.room_locked': 'Dieser Raum ist gesperrt.',
+  'error.password_required': 'Für diesen Raum brauchst du ein Passwort.',
+  'error.wrong_password': 'Dieses Passwort stimmt nicht.',
+
+  'join.password': 'Raumpasswort',
+  'join.passwordPlaceholder': 'Raumpasswort eingeben',
+  'join.passwordHint': 'Frag den Host nach dem Raumpasswort.',
+  'join.lockedNotice': 'Dieser Raum ist gerade vom Host gesperrt.',
+
+  'failure.room_locked.title': 'Dieser Raum ist gesperrt',
+  'failure.room_locked.body': 'Der Host hat den Raum für neue Gäste gesperrt.',
+  'failure.password_required.title': 'Passwort nötig',
+  'failure.password_required.body': 'Gib das Raumpasswort ein, um beizutreten.',
+  'failure.wrong_password.title': 'Falsches Passwort',
+  'failure.wrong_password.body': 'Prüf das Passwort beim Host und versuch es noch einmal.',
+
+  'lobby.transferHost': '{name} zum Host machen',
+  'lobby.switchToSpectator': 'Als Zuschauer wechseln',
+  'lobby.switchToPlayer': 'Als Spieler wechseln',
+
+  'roomAccess.title': 'Raumzugang',
+  'roomAccess.lock': 'Raum sperren',
+  'roomAccess.lockHint': 'Verhindert, dass neue Spieler oder Zuschauer beitreten.',
+  'roomAccess.lockedStatus': 'Raum gesperrt',
+  'roomAccess.unlockedStatus': 'Raum offen',
+  'roomAccess.passwordSet': 'Passwort aktiv',
+  'roomAccess.noPassword': 'Kein Passwort',
+  'roomAccess.passwordLabel': 'Raumpasswort',
+  'roomAccess.passwordPlaceholder': 'Neues Passwort…',
+  'roomAccess.setPassword': 'Setzen',
+  'roomAccess.clearPassword': 'Entfernen',
+
+  'host.controls': 'Host-Steuerung',
+  'host.pause': 'Pause',
+  'host.resume': 'Weiter',
+  'host.skipTurn': 'Zug überspringen',
+  'host.lockRoom': 'Raum sperren',
+  'host.unlockRoom': 'Raum entsperren',
+  'host.returnToLobby': 'Zurück zur Lobby',
+
+  'game.pausedTitle': 'Spiel pausiert',
+  'game.pausedHint': 'Warte darauf, dass der Host fortsetzt.',
+
+  'system.turn_skipped': 'Der Host hat den Zug übersprungen',
+  'system.game_paused': 'Der Host hat das Spiel pausiert',
+  'system.game_resumed': 'Das Spiel geht weiter',
+  'system.returned_to_lobby': 'Der Host ist zurück in die Lobby gewechselt',
+
+  'turnEnd.reason.host_skipped': 'Zug vom Host übersprungen',
 };

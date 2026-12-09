@@ -301,4 +301,53 @@ export const en = {
   'error.rate_limited': 'Slow down a little.',
   'error.drawing_limit': 'This drawing is full. Undo or clear to keep drawing.',
   'error.invalid_op': 'That stroke could not be drawn.',
+  'error.room_locked': 'This room is locked.',
+  'error.password_required': 'This room requires a password.',
+  'error.wrong_password': 'That password is not right.',
+
+  'join.password': 'Room password',
+  'join.passwordPlaceholder': 'Enter room password',
+  'join.passwordHint': 'Ask the host for the room password.',
+  'join.lockedNotice': 'This room is currently locked by the host.',
+
+  'failure.room_locked.title': 'This room is locked',
+  'failure.room_locked.body': 'The host has locked this room to new visitors.',
+  'failure.password_required.title': 'Password required',
+  'failure.password_required.body': 'Enter the room password to join.',
+  'failure.wrong_password.title': 'Wrong password',
+  'failure.wrong_password.body': 'Check the password with the host and try again.',
+
+  'lobby.transferHost': 'Make {name} host',
+  'lobby.switchToSpectator': 'Switch to spectator',
+  'lobby.switchToPlayer': 'Switch to player',
+
+  'roomAccess.title': 'Room access',
+  'roomAccess.lock': 'Lock room',
+  'roomAccess.lockHint': 'Block new players and spectators from joining.',
+  'roomAccess.lockedStatus': 'Room locked',
+  'roomAccess.unlockedStatus': 'Room open',
+  'roomAccess.passwordSet': 'Password set',
+  'roomAccess.noPassword': 'No password',
+  'roomAccess.passwordLabel': 'Room password',
+  'roomAccess.passwordPlaceholder': 'New password…',
+  'roomAccess.setPassword': 'Set',
+  'roomAccess.clearPassword': 'Clear',
+
+  'host.controls': 'Host controls',
+  'host.pause': 'Pause',
+  'host.resume': 'Resume',
+  'host.skipTurn': 'Skip turn',
+  'host.lockRoom': 'Lock room',
+  'host.unlockRoom': 'Unlock room',
+  'host.returnToLobby': 'Return to lobby',
+
+  'game.pausedTitle': 'Game paused',
+  'game.pausedHint': 'Waiting for the host to resume.',
+
+  'system.turn_skipped': 'The host skipped the turn',
+  'system.game_paused': 'The host paused the game',
+  'system.game_resumed': 'The game resumed',
+  'system.returned_to_lobby': 'The host returned the room to the lobby',
+
+  'turnEnd.reason.host_skipped': 'Turn skipped by the host',
 } as const satisfies Record<string, string>;

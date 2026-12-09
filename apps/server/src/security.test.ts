@@ -712,3 +712,223 @@ describe('cryptographic room codes, headers, privacy and docs (spec 014)', () =>
     expect(hostingMd).toMatch(/security hardening/i);
   });
 });
+
+describe('room passwords, lock and host controls (spec 014 & spec 013)', () => {
+  let server: TestServer | undefined;
+  afterEach(async () => {
+    await server?.close();
+    server = undefined;
+  });
+
+  it('AC-014-15: host sets and clears an optional room password; plaintext and hash never leak into state, views, HTTP or logs', async () => {
+    const logLines: string[] = [];
+    server = await startTestServer({
+      log: (level, msg, context) => {
+        logLines.push(JSON.stringify({ level, msg, ...context }));
+      },
+    });
+    const code = await server.createRoom();
+    const host = await server.connect();
+    await host.join(code, 'Mara');
+
+    const roomPassphrase = 'example-room-passphrase';
+    host.send({ type: 'room.password.set', password: roomPassphrase });
+    await host.until(() => host.lastState?.hasPassword === true, 'password set');
+
+    // Room lookup returns metadata only, never secrets.
+    const lookupRes = await fetch(`${server.url}/api/rooms/${code}`);
+    expect(lookupRes.status).toBe(200);
+    const lookupBody = (await lookupRes.json()) as Record<string, unknown>;
+    expect(lookupBody).toEqual({
+      exists: true,
+      code,
+      phase: 'lobby',
+      locked: false,
+      hasPassword: true,
+    });
+
+    // Correct password allows joining; wrong password fails.
+    const guest = await server.connect();
+    await guest.join(code, 'Noa', { password: roomPassphrase });
+    expect(guest.lastState?.hasPassword).toBe(true);
+
+    // Pure RoomState, all WebSocket messages, HTTP response, and logs contain ZERO plaintext password.
+    const room = server.app.registry.get(code)!;
+    const serializedState = JSON.stringify(room.state);
+    const serializedMessages = JSON.stringify([...host.messages, ...guest.messages]);
+    const serializedLogs = logLines.join('\n');
+    expect(serializedState).not.toContain(roomPassphrase);
+    expect(serializedMessages).not.toContain(roomPassphrase);
+    expect(serializedLogs).not.toContain(roomPassphrase);
+    expect(JSON.stringify(lookupBody)).not.toContain(roomPassphrase);
+
+    // Host can clear the password (works during a game too).
+    host.send({ type: 'game.start' });
+    await host.until(() => host.lastState?.phase === 'choosing', 'choosing');
+    host.send({ type: 'room.password.set', password: null });
+    await host.until(() => host.lastState?.hasPassword === false, 'password cleared');
+
+    const lateJoiner = await server.connect();
+    await lateJoiner.join(code, 'Oli');
+    expect(lateJoiner.lastState?.hasPassword).toBe(false);
+  });
+
+  it('AC-014-16: missing password returns password_required, wrong password returns wrong_password, and repeated attempts trigger per-IP/room rate limiting', async () => {
+    server = await startTestServer();
+    const code = await server.createRoom();
+    const host = await server.connect();
+    await host.join(code, 'Mara');
+    host.send({ type: 'room.password.set', password: 'correct-horse-battery' });
+    await host.until(() => host.lastState?.hasPassword === true, 'password set');
+
+    // Attempt 1: missing password -> password_required.
+    const c1 = await server.connect();
+    await expect(c1.join(code, 'G1')).rejects.toThrow('password_required');
+
+    // Attempts 2..5: wrong password -> wrong_password.
+    for (let i = 2; i <= HTTP_RATE_LIMITS.roomAuthPerMinute; i += 1) {
+      const c = await server.connect();
+      await expect(c.join(code, `G${i}`, { password: `wrong-${i}` })).rejects.toThrow(
+        'wrong_password',
+      );
+    }
+
+    // Attempt 6 within the same minute -> brute-force rate_limited.
+    const c6 = await server.connect();
+    await expect(c6.join(code, 'G6', { password: 'correct-horse-battery' })).rejects.toThrow(
+      'rate_limited',
+    );
+
+    // Advancing clock refills the per-IP/room bucket so the right password works again.
+    server.clock.advance(60_000);
+    const c7 = await server.connect();
+    await c7.join(code, 'G7', { password: 'correct-horse-battery' });
+    expect(c7.lastState?.code).toBe(code);
+  });
+
+  it('AC-014-17: room.lock blocks new players and spectators, allows valid reconnect tokens across lock and password, and blocks kicked clients', async () => {
+    server = await startTestServer();
+    const code = await server.createRoom();
+    const host = await server.connect();
+    await host.join(code, 'Mara');
+    const guest = await server.connect();
+    const guestJoined = await guest.join(code, 'Noa');
+    const bad = await server.connect();
+    const badJoined = await bad.join(code, 'Bad');
+
+    // Kick `bad`, then lock AND password-protect the room.
+    host.send({ type: 'player.kick', playerId: badJoined.participantId });
+    await bad.next('kicked');
+    host.send({ type: 'room.lock', locked: true });
+    host.send({ type: 'room.password.set', password: 'vault-password' });
+    await host.until(
+      () => host.lastState?.locked === true && host.lastState?.hasPassword === true,
+      'locked and passworded',
+    );
+
+    const lookup = (await (await fetch(`${server.url}/api/rooms/${code}`)).json()) as {
+      locked: boolean;
+      hasPassword: boolean;
+    };
+    expect(lookup).toMatchObject({ locked: true, hasPassword: true });
+
+    // New player and spectator are blocked with room_locked even with the right password.
+    const newPlayer = await server.connect();
+    await expect(newPlayer.join(code, 'NewP', { password: 'vault-password' })).rejects.toThrow(
+      'room_locked',
+    );
+    const newSpec = await server.connect();
+    await expect(
+      newSpec.join(code, 'NewS', { role: 'spectator', password: 'vault-password' }),
+    ).rejects.toThrow('room_locked');
+
+    // Valid non-revoked reconnect token retains seat across BOTH lock and password without resending password.
+    guest.close();
+    await guest.until(() => guest.closed, 'guest closed');
+    const resumed = await server.connect();
+    await resumed.join(code, 'Noa', { sessionToken: guestJoined.sessionToken });
+    expect(resumed.lastState?.you.id).toBe(guestJoined.participantId);
+
+    // Kicked client cannot bypass lock or password even with its old token or right password.
+    const badRetry = await server.connect();
+    await expect(
+      badRetry.join(code, 'Bad', {
+        clientId: 'client-Bad',
+        sessionToken: badJoined.sessionToken,
+        password: 'vault-password',
+      }),
+    ).rejects.toThrow('kicked');
+  });
+
+  it('AC-014-18: non-host participants are rejected server-side on all host-only WebSocket commands', async () => {
+    server = await startTestServer();
+    const code = await server.createRoom();
+    const host = await server.connect();
+    const hostJoined = await host.join(code, 'Mara');
+    const guest = await server.connect();
+    await guest.join(code, 'Noa');
+
+    host.send({ type: 'game.start' });
+    await guest.until(() => guest.lastState?.phase === 'choosing', 'choosing');
+
+    const commands = [
+      { type: 'room.lock', locked: true },
+      { type: 'room.password.set', password: 'hacked' },
+      { type: 'turn.skip' },
+      { type: 'game.pause' },
+      { type: 'game.resume' },
+      { type: 'game.returnToLobby' },
+      { type: 'host.transfer', playerId: hostJoined.participantId },
+      { type: 'player.kick', playerId: hostJoined.participantId },
+    ] as const;
+
+    for (const cmd of commands) guest.send(cmd);
+    await guest.until(() => guest.errors.length === commands.length, 'all rejected');
+    expect(guest.errors).toEqual(commands.map(() => 'not_allowed'));
+    expect(host.lastState?.locked).toBe(false);
+    expect(host.lastState?.hasPassword).toBe(false);
+    expect(host.lastState?.paused).toBe(false);
+    expect(host.lastState?.hostId).toBe(hostJoined.participantId);
+  });
+
+  it('AC-014-19: host migration preserves room lock and password and safely resumes a paused game', async () => {
+    server = await startTestServer();
+    const code = await server.createRoom();
+    const host = await server.connect();
+    await host.join(code, 'Mara');
+    const guest = await server.connect();
+    const guestJoined = await guest.join(code, 'Noa');
+    const third = await server.connect();
+    await third.join(code, 'Oli');
+
+    host.send({ type: 'room.lock', locked: true });
+    host.send({ type: 'room.password.set', password: 'keep-secret' });
+    await host.until(
+      () => host.lastState?.locked === true && host.lastState?.hasPassword === true,
+      'locked + passworded',
+    );
+    host.send({ type: 'game.start' });
+    await guest.until(() => guest.lastState?.phase === 'choosing', 'choosing');
+    host.send({ type: 'game.pause' });
+    await guest.until(() => guest.lastState?.paused === true, 'paused');
+
+    // Original host leaves -> guest becomes host, game auto-resumes, lock and password remain enforced!
+    host.send({ type: 'leave' });
+    await guest.until(
+      () =>
+        guest.lastState?.hostId === guestJoined.participantId && guest.lastState?.paused === false,
+      'migrated and resumed',
+    );
+    expect(guest.lastState?.locked).toBe(true);
+    expect(guest.lastState?.hasPassword).toBe(true);
+
+    // Unlock as new host -> password is still enforced for newcomers!
+    guest.send({ type: 'room.lock', locked: false });
+    await guest.until(() => guest.lastState?.locked === false, 'unlocked');
+    const newcomer = await server.connect();
+    await expect(newcomer.join(code, 'Newcomer')).rejects.toThrow('password_required');
+    const newcomerOk = await server.connect();
+    await newcomerOk.join(code, 'Newcomer', { password: 'keep-secret' });
+    expect(newcomerOk.lastState?.code).toBe(code);
+  });
+});

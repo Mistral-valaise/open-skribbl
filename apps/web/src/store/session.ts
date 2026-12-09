@@ -51,6 +51,10 @@ function receive(room: ActiveRoom, message: ServerMessage): void {
     saveSession(room.code, { token: message.sessionToken, role: message.state.you.role });
     room.connection.confirmJoined();
   }
+  if (message.type === 'room.state' && message.state.you.role !== before.view?.you.role) {
+    const stored = loadSession(room.code);
+    if (stored) saveSession(room.code, { token: stored.token, role: message.state.you.role });
+  }
   if (data.failure && data.failure !== before.failure) {
     room.connection.stop();
     if (FORGET_SEAT.includes(data.failure)) clearSession(room.code);
@@ -63,11 +67,14 @@ export interface JoinParams {
   code: string;
   nickname: string;
   role: Role;
+  /** Kept in memory for the join handshake only; never persisted or put in URLs (spec 014). */
+  password?: string;
 }
 
 /** Opens the connection to a room; a stored session token resumes the seat (spec 007). */
-export function joinRoom({ code, nickname, role }: JoinParams): void {
+export function joinRoom({ code, nickname, role, password }: JoinParams): void {
   disconnect();
+  let pendingPassword: string | undefined = password;
   const room: ActiveRoom = {
     code,
     connection: new RoomConnection({
@@ -83,9 +90,13 @@ export function joinRoom({ code, nickname, role }: JoinParams): void {
           role: stored?.role ?? role,
           clientId: loadClientId(),
           sessionToken: stored?.token,
+          ...(pendingPassword ? { password: pendingPassword } : {}),
         };
       },
-      onMessage: (message) => receive(room, message),
+      onMessage: (message) => {
+        if (message.type === 'joined') pendingPassword = undefined;
+        receive(room, message);
+      },
       onLost: () => {
         if (active === room) useRoomStore.setState({ status: 'reconnecting' });
       },

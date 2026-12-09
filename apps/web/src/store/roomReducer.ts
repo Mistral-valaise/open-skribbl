@@ -15,6 +15,9 @@ import { offsetFrom } from '../connection/clock.js';
 /** Reasons a room cannot be used any more; the connection stops retrying on these. */
 export const JOIN_FAILURES = [
   'room_full',
+  'room_locked',
+  'password_required',
+  'wrong_password',
   'kicked',
   'invalid_nickname',
   'invalid_avatar',

@@ -1,10 +1,13 @@
 import type { ParticipantView, RoomView } from '@kritzel/shared';
-import { Eye, Hourglass } from 'lucide-react';
+import { Eye, Hourglass, Pause, Play } from 'lucide-react';
 import { DrawingCanvas } from '../../canvas/DrawingCanvas.js';
 import { t } from '../../i18n/index.js';
 import { useRoomStore } from '../../store/roomStore.js';
+import { send } from '../../store/session.js';
 import { Avatar } from '../../ui/Avatar.js';
+import { Button } from '../../ui/Button.js';
 import { cx } from '../../ui/cx.js';
+import { ICON } from '../../ui/IconButton.js';
 import { LikeButtons } from './LikeButtons.js';
 import { ReactionBar } from './ReactionBar.js';
 import { ReactionLayer } from './ReactionLayer.js';
@@ -91,16 +94,50 @@ function StageFooter({ view, drawer }: { view: RoomView; drawer: ParticipantView
   );
 }
 
+function PausedOverlay({ isHost }: { isHost: boolean }) {
+  return (
+    <div
+      data-testid="paused-overlay"
+      role="status"
+      aria-live="polite"
+      className="absolute inset-0 z-20 grid animate-fade-in place-items-center bg-scrim p-4 backdrop-blur-sm"
+    >
+      <div className="flex animate-overlay flex-col items-center gap-3 rounded-lg border border-line bg-surface-raised px-6 py-5 text-center shadow-lg">
+        <span className="grid size-12 place-items-center rounded-full bg-warning/15 text-warning">
+          <Pause size={24} strokeWidth={2} aria-hidden />
+        </span>
+        <div className="flex flex-col gap-1">
+          <p className="text-subheading text-fg">{t('game.pausedTitle')}</p>
+          <p className="text-caption text-fg-secondary">{t('game.pausedHint')}</p>
+        </div>
+        {isHost ? (
+          <Button
+            variant="primary"
+            icon={<Play {...ICON} />}
+            data-testid="paused-overlay-resume"
+            onClick={() => send({ type: 'game.resume' })}
+          >
+            {t('host.resume')}
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /** The canvas with its overlays and, below it, the toolbar or the footer row. */
 export function Stage({ view, className }: { view: RoomView; className?: string }) {
   const wordChoices = useRoomStore((state) => state.wordChoices);
+  const isHost = view.hostId === view.you.id;
   const isDrawer = view.drawerId === view.you.id;
   const drawer = view.participants.find((entry) => entry.id === view.drawerId);
   // The toolbar is for the drawer and for the drawing phase only (spec 003, AC-003-16).
-  const canDraw = isDrawer && view.phase === 'drawing';
+  const canDraw = isDrawer && view.phase === 'drawing' && !view.paused;
 
   let overlay = null;
-  if (view.phase === 'choosing') {
+  if (view.paused) {
+    overlay = <PausedOverlay isHost={isHost} />;
+  } else if (view.phase === 'choosing') {
     if (isDrawer && wordChoices) overlay = <WordChoiceOverlay words={wordChoices} />;
     else if (!isDrawer && drawer) overlay = <ChoosingOverlay drawer={drawer} />;
   } else if (view.phase === 'turnEnd') {

@@ -153,6 +153,9 @@ export class RoomObserver {
       this.gameStartedAt = now;
       signals.push({ kind: 'gameStarted' });
     }
+    if (prev.game !== null && next.game === null) {
+      this.gameStartedAt = null;
+    }
     if (!prev.turn?.end && next.turn?.end) {
       signals.push({ kind: 'turnEnded', reason: next.turn.end.reason });
     }

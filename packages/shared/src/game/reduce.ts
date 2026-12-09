@@ -68,6 +68,14 @@ export type RoomEvent =
   | { type: 'updateSettings'; participantId: string; patch: unknown }
   | { type: 'startGame'; participantId: string }
   | { type: 'playAgain'; participantId: string }
+  | { type: 'pauseGame'; participantId: string }
+  | { type: 'resumeGame'; participantId: string }
+  | { type: 'returnToLobby'; participantId: string }
+  | { type: 'skipTurn'; participantId: string }
+  | { type: 'setLock'; participantId: string; locked: boolean }
+  | { type: 'setHasPassword'; participantId: string; hasPassword: boolean }
+  | { type: 'transferHost'; participantId: string; targetId: string }
+  | { type: 'setRole'; participantId: string; role: Role }
   | { type: 'kick'; participantId: string; targetId: string }
   | { type: 'chooseWord'; participantId: string; index: number }
   | { type: 'drawOp'; participantId: string; op: DrawOp }
@@ -91,6 +99,7 @@ export const TIMER = {
   hint: 'hint',
   drawerGrace: 'drawerGrace',
   tooFewPlayers: 'tooFewPlayers',
+  pauseTimeout: 'pauseTimeout',
   empty: 'empty',
   seatGrace: (seatId: string) => `grace:${seatId}`,
 } as const;
@@ -135,6 +144,22 @@ class Machine {
         return this.startGame(seat);
       case 'playAgain':
         return this.playAgain(seat);
+      case 'pauseGame':
+        return this.pauseGame(seat);
+      case 'resumeGame':
+        return this.resumeGame(seat);
+      case 'returnToLobby':
+        return this.returnToLobby(seat);
+      case 'skipTurn':
+        return this.skipTurn(seat);
+      case 'setLock':
+        return this.setLock(seat, event.locked);
+      case 'setHasPassword':
+        return this.setHasPassword(seat, event.hasPassword);
+      case 'transferHost':
+        return this.transferHost(seat, event.targetId);
+      case 'setRole':
+        return this.setRole(seat, event.role);
       case 'kick':
         return this.kick(seat, event.targetId);
       case 'chooseWord':
@@ -204,11 +229,15 @@ class Machine {
     };
 
     const existing = event.sessionToken
-      ? state.seats.find((seat) => seat.token === event.sessionToken)
+      ? state.seats.find(
+          (seat) =>
+            seat.token === event.sessionToken && !state.bannedClientIds.includes(seat.clientId),
+        )
       : undefined;
     if (existing) return this.resume(existing, event.connId);
 
     if (state.bannedClientIds.includes(event.clientId)) return reject('kicked');
+    if (state.locked) return reject('room_locked');
     const nickname = cleanNickname(event.nickname);
     if (!nickname) return reject('invalid_nickname');
     if (!isValidAvatar(event.avatar)) return reject('invalid_avatar');
@@ -291,7 +320,7 @@ class Machine {
       at: ctx.now + TIMING.seatGraceMs,
     });
 
-    if (this.inTurn) {
+    if (this.inTurn && state.pause === null) {
       if (state.turn?.drawerId === seat.id) {
         state.turn.opLog = finishOpenStroke(state.turn.opLog);
         this.fx.push({
@@ -335,7 +364,10 @@ class Machine {
     }
     this.system(cause, { name: seat.nickname });
 
-    if (state.hostId === seat.id) this.migrateHost();
+    if (state.hostId === seat.id) {
+      this.migrateHost();
+      if (state.pause !== null) this.resumeInternal();
+    }
 
     if (this.inTurn) {
       if (state.turn?.drawerId === seat.id) {
@@ -445,6 +477,174 @@ class Machine {
     state.game = null;
     state.turn = null;
     state.phaseEndsAt = null;
+    state.pause = null;
+    this.changed();
+  }
+
+  // ── host controls, room access and role switching (specs 013 & 014) ────
+
+  private setLock(seat: Seat, locked: boolean): void {
+    const { state } = this;
+    if (state.hostId !== seat.id) return this.error(seat, 'not_allowed');
+    if (state.locked === locked) return;
+    state.locked = locked;
+    this.changed();
+  }
+
+  private setHasPassword(seat: Seat, hasPassword: boolean): void {
+    const { state } = this;
+    if (state.hostId !== seat.id) return this.error(seat, 'not_allowed');
+    if (state.hasPassword === hasPassword) return;
+    state.hasPassword = hasPassword;
+    this.changed();
+  }
+
+  private transferHost(seat: Seat, targetId: string): void {
+    const { state } = this;
+    const target = this.seat(targetId);
+    if (
+      state.hostId !== seat.id ||
+      !target ||
+      target.id === seat.id ||
+      !isConnected(target) ||
+      !isPlayer(target)
+    ) {
+      return this.error(seat, 'not_allowed');
+    }
+    state.hostId = target.id;
+    this.system('new_host', { name: target.nickname });
+    this.changed();
+  }
+
+  private setRole(seat: Seat, role: Role): void {
+    const { state } = this;
+    if (state.phase !== 'lobby') return this.error(seat, 'not_allowed');
+    if (seat.role === role) return;
+    const sameRole = state.seats.filter((candidate) => candidate.role === role).length;
+    const capacity = role === 'player' ? state.settings.maxPlayers : MAX_SPECTATORS;
+    if (sameRole >= capacity) return this.error(seat, 'room_full');
+    seat.role = role;
+    seat.waiting = false;
+    this.changed();
+  }
+
+  private skipTurn(seat: Seat): void {
+    const { state } = this;
+    if (state.hostId !== seat.id || !this.inTurn || !state.turn) {
+      return this.error(seat, 'not_allowed');
+    }
+    if (state.pause !== null) {
+      state.pause = null;
+      this.fx.push({ type: 'clearTimer', key: TIMER.pauseTimeout });
+    }
+    this.endTurn('host_skipped');
+  }
+
+  private pauseGame(seat: Seat): void {
+    const { state, ctx } = this;
+    const activePhase =
+      state.phase === 'choosing' || state.phase === 'drawing' || state.phase === 'turnEnd';
+    if (state.hostId !== seat.id || !activePhase || state.pause !== null) {
+      return this.error(seat, 'not_allowed');
+    }
+    const phaseRemainingMs = Math.max(0, (state.phaseEndsAt ?? ctx.now) - ctx.now);
+    let hintRemainingMs: number | null = null;
+    if (
+      state.phase === 'drawing' &&
+      state.turn?.word !== null &&
+      state.turn &&
+      state.turn.revealed.length < state.turn.hintsTotal
+    ) {
+      const drawTimeMs = state.settings.drawTime * 1000;
+      const nextHintAt =
+        state.turn.startedAt +
+        hintTimeMs(state.turn.revealed.length + 1, state.turn.hintsTotal, drawTimeMs);
+      hintRemainingMs = Math.max(0, nextHintAt - ctx.now);
+    }
+    if (state.phase === 'drawing' && state.turn) {
+      state.turn.opLog = finishOpenStroke(state.turn.opLog);
+    }
+    for (const key of [TIMER.phase, TIMER.hint, TIMER.drawerGrace, TIMER.tooFewPlayers]) {
+      this.fx.push({ type: 'clearTimer', key });
+    }
+    state.pause = { pausedAt: ctx.now, phaseRemainingMs, hintRemainingMs };
+    state.phaseEndsAt = null;
+    this.fx.push({ type: 'setTimer', key: TIMER.pauseTimeout, at: ctx.now + TIMING.pauseMaxMs });
+    this.system('game_paused', {});
+    this.changed();
+  }
+
+  private resumeGame(seat: Seat): void {
+    const { state } = this;
+    if (state.hostId !== seat.id || state.pause === null) {
+      return this.error(seat, 'not_allowed');
+    }
+    this.resumeInternal();
+  }
+
+  private resumeInternal(): void {
+    const { state, ctx } = this;
+    const pause = state.pause;
+    if (!pause) return;
+    const pauseDuration = Math.max(0, ctx.now - pause.pausedAt);
+    this.fx.push({ type: 'clearTimer', key: TIMER.pauseTimeout });
+    state.pause = null;
+    state.phaseEndsAt = ctx.now + pause.phaseRemainingMs;
+    if (state.phase === 'drawing' && state.turn) {
+      state.turn.startedAt += pauseDuration;
+      state.turn.endsAt = state.phaseEndsAt;
+      if (pause.hintRemainingMs !== null && state.turn.revealed.length < state.turn.hintsTotal) {
+        this.fx.push({ type: 'setTimer', key: TIMER.hint, at: ctx.now + pause.hintRemainingMs });
+      }
+    }
+    this.fx.push({ type: 'setTimer', key: TIMER.phase, at: state.phaseEndsAt });
+    if (this.inTurn) {
+      const drawer = state.turn ? this.seat(state.turn.drawerId) : undefined;
+      if (!drawer || !isConnected(drawer)) {
+        this.fx.push({
+          type: 'setTimer',
+          key: TIMER.drawerGrace,
+          at: ctx.now + TIMING.drawerGraceMs,
+        });
+      }
+      if (connectedPlayers(state).length < MIN_PLAYERS_TO_START) {
+        this.fx.push({
+          type: 'setTimer',
+          key: TIMER.tooFewPlayers,
+          at: ctx.now + TIMING.tooFewPlayersGraceMs,
+        });
+      } else {
+        this.checkAllGuessed();
+      }
+    }
+    this.system('game_resumed', {});
+    this.changed();
+  }
+
+  private returnToLobby(seat: Seat): void {
+    const { state } = this;
+    if (state.hostId !== seat.id || state.phase === 'lobby') {
+      return this.error(seat, 'not_allowed');
+    }
+    for (const key of [
+      TIMER.phase,
+      TIMER.hint,
+      TIMER.drawerGrace,
+      TIMER.tooFewPlayers,
+      TIMER.pauseTimeout,
+    ]) {
+      this.fx.push({ type: 'clearTimer', key });
+    }
+    for (const other of state.seats) {
+      other.score = 0;
+      other.waiting = false;
+    }
+    state.phase = 'lobby';
+    state.game = null;
+    state.turn = null;
+    state.phaseEndsAt = null;
+    state.pause = null;
+    this.system('returned_to_lobby', {});
     this.changed();
   }
 
@@ -520,7 +720,13 @@ class Machine {
     const { state } = this;
     const turn = state.turn;
     const word = turn?.choices[index];
-    if (state.phase !== 'choosing' || !turn || turn.drawerId !== seat.id || word === undefined) {
+    if (
+      state.pause !== null ||
+      state.phase !== 'choosing' ||
+      !turn ||
+      turn.drawerId !== seat.id ||
+      word === undefined
+    ) {
       return this.error(seat, 'not_allowed');
     }
     this.startDrawing(word);
@@ -588,14 +794,15 @@ class Machine {
     const game = state.game!;
     const drawer = this.seat(turn.drawerId);
     const deltas: Record<string, number> = {};
-    for (const key of [TIMER.hint, TIMER.drawerGrace, TIMER.tooFewPlayers]) {
+    state.pause = null;
+    for (const key of [TIMER.hint, TIMER.drawerGrace, TIMER.tooFewPlayers, TIMER.pauseTimeout]) {
       this.fx.push({ type: 'clearTimer', key });
     }
 
     if (turn.word !== null) {
       turn.opLog = finishOpenStroke(turn.opLog);
       const earned =
-        reason === 'drawer_left'
+        reason === 'drawer_left' || reason === 'host_skipped'
           ? 0
           : drawerPoints(Object.values(turn.guessed), turn.guesserIds.length);
       for (const seat of state.seats.filter(isPlayer)) deltas[seat.id] = turn.guessed[seat.id] ?? 0;
@@ -625,6 +832,8 @@ class Machine {
       this.system('turn_ended', { word: turn.word });
     } else if (reason === 'drawer_left') {
       this.system('drawer_left', {});
+    } else if (reason === 'host_skipped') {
+      this.system('turn_skipped', {});
     }
 
     if (reason === 'not_enough_players') game.endAfterTurn = true;
@@ -639,7 +848,14 @@ class Machine {
     const { state } = this;
     state.phase = 'gameEnd';
     state.phaseEndsAt = null;
-    for (const key of [TIMER.phase, TIMER.hint, TIMER.drawerGrace, TIMER.tooFewPlayers]) {
+    state.pause = null;
+    for (const key of [
+      TIMER.phase,
+      TIMER.hint,
+      TIMER.drawerGrace,
+      TIMER.tooFewPlayers,
+      TIMER.pauseTimeout,
+    ]) {
       this.fx.push({ type: 'clearTimer', key });
     }
     this.changed();
@@ -647,8 +863,12 @@ class Machine {
 
   private timer(key: string): void {
     const { state, ctx } = this;
+    if (key === TIMER.pauseTimeout) {
+      if (state.pause !== null) this.resumeInternal();
+      return;
+    }
     if (key === TIMER.phase) {
-      if (state.phaseEndsAt === null || ctx.now < state.phaseEndsAt) return;
+      if (state.pause !== null || state.phaseEndsAt === null || ctx.now < state.phaseEndsAt) return;
       if (state.phase === 'choosing') {
         const choices = state.turn!.choices;
         return this.startDrawing(choices[Math.floor(ctx.random() * choices.length)]!);
@@ -659,7 +879,10 @@ class Machine {
       }
       return;
     }
-    if (key === TIMER.hint) return this.revealHint();
+    if (key === TIMER.hint) {
+      if (state.pause !== null) return;
+      return this.revealHint();
+    }
     if (key === TIMER.drawerGrace) {
       const drawer = state.turn ? this.seat(state.turn.drawerId) : undefined;
       if (this.inTurn && (!drawer || !isConnected(drawer))) this.endTurn('drawer_left');
@@ -685,7 +908,7 @@ class Machine {
   private drawOp(seat: Seat, op: DrawOp): void {
     const { state } = this;
     const turn = state.turn;
-    if (state.phase !== 'drawing' || !turn || turn.drawerId !== seat.id) {
+    if (state.pause !== null || state.phase !== 'drawing' || !turn || turn.drawerId !== seat.id) {
       return this.error(seat, 'not_allowed');
     }
     const result = applyOp(turn.opLog, op);
@@ -713,8 +936,8 @@ class Machine {
 
     const correct = isCorrectGuess(text, turn.word);
     const close = !correct && isCloseGuess(text, turn.word);
-    if (!turn.guesserIds.includes(seat.id)) {
-      // Spectators and players who joined mid-turn must not leak the word.
+    if (state.pause !== null || !turn.guesserIds.includes(seat.id)) {
+      // Spectators, players who joined mid-turn, or paused games must not leak or score the word.
       if (correct || close) return this.error(seat, 'message_blocked');
       return this.chatOn('all', seat, text);
     }
@@ -742,7 +965,12 @@ class Machine {
   private reaction(seat: Seat, emoji: string): void {
     const { state, ctx } = this;
     const known = (REACTION_EMOJI as readonly string[]).includes(emoji);
-    if (state.phase !== 'drawing' || state.turn?.drawerId === seat.id || !known) {
+    if (
+      state.pause !== null ||
+      state.phase !== 'drawing' ||
+      state.turn?.drawerId === seat.id ||
+      !known
+    ) {
       return this.error(seat, 'not_allowed');
     }
     // Too-frequent reactions are dropped silently.

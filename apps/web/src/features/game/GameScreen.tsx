@@ -1,15 +1,76 @@
 import type { RoomView } from '@kritzel/shared';
+import { Lock, LockOpen, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
 import { t } from '../../i18n/index.js';
+import { send } from '../../store/session.js';
+import { Button } from '../../ui/Button.js';
+import { useVisibleViewport } from '../../ui/useVisibleViewport.js';
 import { Chat } from './Chat.js';
 import { Scoreboard } from './Scoreboard.js';
 import { Stage } from './Stage.js';
 import { TopBar } from './TopBar.js';
-import { useVisibleViewport } from '../../ui/useVisibleViewport.js';
 import { useTurnCues } from './useTurnCues.js';
 
 interface GameScreenProps {
   view: RoomView;
   onLeave: () => void;
+}
+
+function HostControlsBar({ view }: { view: RoomView }) {
+  const inTurn = view.phase === 'choosing' || view.phase === 'drawing';
+  return (
+    <div
+      role="toolbar"
+      aria-label={t('host.controls')}
+      data-testid="host-controls"
+      className="flex shrink-0 flex-wrap items-center justify-center gap-1.5 border-b border-line bg-surface-overlay/60 px-3 py-1.5 typing:hidden"
+    >
+      <Button
+        variant={view.paused ? 'primary' : 'ghost'}
+        icon={
+          view.paused ? (
+            <Play size={15} strokeWidth={1.75} aria-hidden />
+          ) : (
+            <Pause size={15} strokeWidth={1.75} aria-hidden />
+          )
+        }
+        data-testid={view.paused ? 'host-resume' : 'host-pause'}
+        onClick={() => send({ type: view.paused ? 'game.resume' : 'game.pause' })}
+      >
+        {view.paused ? t('host.resume') : t('host.pause')}
+      </Button>
+      <Button
+        variant="ghost"
+        disabled={!inTurn}
+        icon={<SkipForward size={15} strokeWidth={1.75} aria-hidden />}
+        data-testid="host-skip-turn"
+        onClick={() => send({ type: 'turn.skip' })}
+      >
+        {t('host.skipTurn')}
+      </Button>
+      <Button
+        variant="ghost"
+        icon={
+          view.locked ? (
+            <Lock size={15} strokeWidth={1.75} aria-hidden />
+          ) : (
+            <LockOpen size={15} strokeWidth={1.75} aria-hidden />
+          )
+        }
+        data-testid="host-lock-toggle"
+        onClick={() => send({ type: 'room.lock', locked: !view.locked })}
+      >
+        {view.locked ? t('host.unlockRoom') : t('host.lockRoom')}
+      </Button>
+      <Button
+        variant="ghost"
+        icon={<RotateCcw size={15} strokeWidth={1.75} aria-hidden />}
+        data-testid="host-return-lobby"
+        onClick={() => send({ type: 'game.returnToLobby' })}
+      >
+        {t('host.returnToLobby')}
+      </Button>
+    </div>
+  );
 }
 
 /**
@@ -34,16 +95,19 @@ export function GameScreen({ view, onLeave }: GameScreenProps) {
         : view.drawerId === view.you.id
           ? 'drawer'
           : 'guesser';
+  const isHost = view.hostId === view.you.id;
   return (
     <div
       data-testid="game"
       data-phase={view.phase}
+      data-paused={view.paused ? 'true' : 'false'}
       data-presence={presence}
       data-viewport={viewport.typing ? 'typing' : 'full'}
       style={viewport.style}
       className="play-screen flex flex-col overflow-y-auto xl:overflow-hidden"
     >
       <TopBar view={view} onLeave={onLeave} compact={viewport.typing} />
+      {isHost ? <HostControlsBar view={view} /> : null}
       <main className="flex min-h-0 flex-1 flex-col gap-2 pb-2 typing:gap-1 typing:pb-1 sm:grid sm:grid-cols-2 sm:grid-rows-[auto_minmax(13rem,1fr)] sm:gap-4 sm:p-4 xl:grid-cols-[15rem_minmax(0,1fr)_20rem] xl:grid-rows-[minmax(0,1fr)]">
         <h1 className="sr-only">{t('app.name')}</h1>
         <Stage view={view} className="sm:col-span-2 xl:col-span-1 xl:col-start-2 xl:row-start-1" />

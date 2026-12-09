@@ -38,6 +38,10 @@ export function viewFor(state: RoomState, participantId: string, now: number): R
     code: state.code,
     phase: state.phase,
     hostId: state.hostId,
+    locked: state.locked,
+    hasPassword: state.hasPassword,
+    paused: state.pause !== null,
+    pauseRemainingMs: state.pause ? state.pause.phaseRemainingMs : null,
     you: {
       id: participantId,
       role: seat?.role ?? 'spectator',

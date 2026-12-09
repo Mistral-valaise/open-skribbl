@@ -80,10 +80,19 @@ export interface Game {
   endAfterTurn: boolean;
 }
 
+export interface PauseState {
+  pausedAt: number;
+  phaseRemainingMs: number;
+  hintRemainingMs: number | null;
+}
+
 export interface RoomState {
   code: string;
   phase: Phase;
   hostId: string | null;
+  locked: boolean;
+  hasPassword: boolean;
+  pause: PauseState | null;
   settings: Settings;
   seats: Seat[];
   bannedClientIds: string[];
@@ -99,6 +108,9 @@ export function createRoomState(code: string, settings: Settings): RoomState {
     code,
     phase: 'lobby',
     hostId: null,
+    locked: false,
+    hasPassword: false,
+    pause: null,
     settings,
     seats: [],
     bannedClientIds: [],
@@ -114,6 +126,7 @@ export function createRoomState(code: string, settings: Settings): RoomState {
 export function cloneRoomState(state: RoomState): RoomState {
   return {
     ...state,
+    pause: state.pause ? { ...state.pause } : null,
     seats: state.seats.map((seat) => ({ ...seat })),
     bannedClientIds: [...state.bannedClientIds],
     game: state.game ? { ...state.game } : null,

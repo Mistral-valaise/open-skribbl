@@ -302,4 +302,53 @@ export const fr: Messages = {
   'error.rate_limited': 'Un peu moins vite.',
   'error.drawing_limit': 'Ce dessin est plein. Annule un trait ou vide la toile pour continuer.',
   'error.invalid_op': 'Ce trait n’a pas pu être dessiné.',
+  'error.room_locked': 'Ce salon est verrouillé.',
+  'error.password_required': 'Ce salon demande un mot de passe.',
+  'error.wrong_password': 'Ce mot de passe n’est pas bon.',
+
+  'join.password': 'Mot de passe du salon',
+  'join.passwordPlaceholder': 'Saisis le mot de passe',
+  'join.passwordHint': 'Demande le mot de passe à l’hôte.',
+  'join.lockedNotice': 'Ce salon est actuellement verrouillé par l’hôte.',
+
+  'failure.room_locked.title': 'Ce salon est verrouillé',
+  'failure.room_locked.body': 'L’hôte a bloqué l’entrée aux nouveaux venus.',
+  'failure.password_required.title': 'Mot de passe requis',
+  'failure.password_required.body': 'Saisis le mot de passe du salon pour entrer.',
+  'failure.wrong_password.title': 'Mauvais mot de passe',
+  'failure.wrong_password.body': 'Vérifie le mot de passe auprès de l’hôte et réessaie.',
+
+  'lobby.transferHost': 'Nommer {name} hôte',
+  'lobby.switchToSpectator': 'Passer spectateur',
+  'lobby.switchToPlayer': 'Passer joueur',
+
+  'roomAccess.title': 'Accès au salon',
+  'roomAccess.lock': 'Verrouiller le salon',
+  'roomAccess.lockHint': 'Empêche de nouveaux joueurs ou spectateurs de rejoindre.',
+  'roomAccess.lockedStatus': 'Salon verrouillé',
+  'roomAccess.unlockedStatus': 'Salon ouvert',
+  'roomAccess.passwordSet': 'Mot de passe actif',
+  'roomAccess.noPassword': 'Aucun mot de passe',
+  'roomAccess.passwordLabel': 'Mot de passe du salon',
+  'roomAccess.passwordPlaceholder': 'Nouveau mot de passe…',
+  'roomAccess.setPassword': 'Définir',
+  'roomAccess.clearPassword': 'Retirer',
+
+  'host.controls': 'Contrôles de l’hôte',
+  'host.pause': 'Pause',
+  'host.resume': 'Reprendre',
+  'host.skipTurn': 'Passer le tour',
+  'host.lockRoom': 'Verrouiller le salon',
+  'host.unlockRoom': 'Déverrouiller le salon',
+  'host.returnToLobby': 'Retour au salon',
+
+  'game.pausedTitle': 'Partie en pause',
+  'game.pausedHint': 'En attente de la reprise par l’hôte.',
+
+  'system.turn_skipped': 'L’hôte a passé le tour',
+  'system.game_paused': 'L’hôte a mis la partie en pause',
+  'system.game_resumed': 'La partie a repris',
+  'system.returned_to_lobby': 'L’hôte a ramené le salon au hall',
+
+  'turnEnd.reason.host_skipped': 'Tour passé par l’hôte',
 };

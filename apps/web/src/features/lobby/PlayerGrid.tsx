@@ -1,8 +1,10 @@
-import type { ParticipantView, RoomView } from '@kritzel/shared';
-import { Crown, Eye, Unplug, UserMinus } from 'lucide-react';
+import { MAX_SPECTATORS, type ParticipantView, type RoomView } from '@kritzel/shared';
+import { ArrowRightLeft, Crown, Eye, Unplug, UserMinus } from 'lucide-react';
 import { t } from '../../i18n/index.js';
+import { useRoomStore } from '../../store/roomStore.js';
 import { send } from '../../store/session.js';
 import { Avatar } from '../../ui/Avatar.js';
+import { Button } from '../../ui/Button.js';
 import { cx } from '../../ui/cx.js';
 import { IconButton, ICON } from '../../ui/IconButton.js';
 import { Panel } from '../../ui/Panel.js';
@@ -14,9 +16,10 @@ interface TileProps {
   isHost: boolean;
   isYou: boolean;
   canKick: boolean;
+  canTransferHost: boolean;
 }
 
-function ParticipantTile({ participant, isHost, isYou, canKick }: TileProps) {
+function ParticipantTile({ participant, isHost, isYou, canKick, canTransferHost }: TileProps) {
   const { id, nickname, avatar, connected, role } = participant;
   return (
     <li
@@ -70,24 +73,50 @@ function ParticipantTile({ participant, isHost, isYou, canKick }: TileProps) {
           onClick={() => send({ type: 'player.kick', playerId: id })}
         />
       ) : null}
+      {canTransferHost ? (
+        <IconButton
+          data-testid="transfer-host-button"
+          label={t('lobby.transferHost', { name: nickname })}
+          icon={<Crown {...ICON} />}
+          className="absolute top-1 right-1"
+          onClick={() => send({ type: 'host.transfer', playerId: id })}
+        />
+      ) : null}
     </li>
   );
 }
 
 /** Everyone in the room as avatar tiles; free seats are dashed outlines (DESIGN §9, "Lobby"). */
 export function PlayerGrid({ view }: { view: RoomView }) {
+  const connected = useRoomStore((state) => state.status === 'joined');
   const youAreHost = view.hostId === view.you.id;
   const players = view.participants.filter((entry) => entry.role === 'player');
   const spectators = view.participants.filter((entry) => entry.role === 'spectator');
   const freeSeats = Math.max(0, view.settings.maxPlayers - players.length);
+  const nextRole = view.you.role === 'player' ? 'spectator' : 'player';
+  const roleFull =
+    nextRole === 'player'
+      ? players.length >= view.settings.maxPlayers
+      : spectators.length >= MAX_SPECTATORS;
 
   return (
     <Panel className="flex flex-col gap-4 p-4 sm:p-6">
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-subheading text-fg">{t('lobby.players')}</h2>
-        <span className="font-mono text-label text-fg-secondary">
-          {t('lobby.playerCount', { count: players.length, max: view.settings.maxPlayers })}
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-3">
+          <h2 className="text-subheading text-fg">{t('lobby.players')}</h2>
+          <span className="font-mono text-label text-fg-secondary">
+            {t('lobby.playerCount', { count: players.length, max: view.settings.maxPlayers })}
+          </span>
+        </div>
+        <Button
+          variant="ghost"
+          icon={<ArrowRightLeft size={16} strokeWidth={1.75} aria-hidden />}
+          disabled={!connected || roleFull}
+          data-testid="role-toggle"
+          onClick={() => send({ type: 'player.role.set', role: nextRole })}
+        >
+          {nextRole === 'spectator' ? t('lobby.switchToSpectator') : t('lobby.switchToPlayer')}
+        </Button>
       </div>
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
         {[...players, ...spectators].map((participant) => (
@@ -97,6 +126,12 @@ export function PlayerGrid({ view }: { view: RoomView }) {
             isHost={participant.id === view.hostId}
             isYou={participant.id === view.you.id}
             canKick={youAreHost && participant.id !== view.you.id}
+            canTransferHost={
+              youAreHost &&
+              participant.id !== view.you.id &&
+              participant.role === 'player' &&
+              participant.connected
+            }
           />
         ))}
         {Array.from({ length: freeSeats }, (_, index) => (

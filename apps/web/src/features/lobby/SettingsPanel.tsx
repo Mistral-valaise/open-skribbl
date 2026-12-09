@@ -1,9 +1,16 @@
-import { CUSTOM_WORDS_ONLY_MIN, LANGUAGES, type RoomView, type Settings } from '@kritzel/shared';
-import { ListPlus, Lock } from 'lucide-react';
-import { useEffect, useState, type ChangeEvent } from 'react';
+import {
+  CUSTOM_WORDS_ONLY_MIN,
+  LANGUAGES,
+  ROOM_PASSWORD_MAX_LENGTH,
+  type RoomView,
+  type Settings,
+} from '@kritzel/shared';
+import { KeyRound, ListPlus, Lock, LockOpen } from 'lucide-react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { t } from '../../i18n/index.js';
 import { send } from '../../store/session.js';
-import { SelectField } from '../../ui/Field.js';
+import { Button } from '../../ui/Button.js';
+import { SelectField, TextField } from '../../ui/Field.js';
 import { Panel } from '../../ui/Panel.js';
 import { CustomWordsField } from './CustomWordsField.js';
 import { SETTING_VALUES } from './settingValues.js';
@@ -57,9 +64,18 @@ interface SettingsPanelProps {
 /** The rules of the next game: editable for the host, read-only for everyone else (spec 001). */
 export function SettingsPanel({ view, editable }: SettingsPanelProps) {
   const { shown: settings, update } = usePendingSettings(view.settings);
+  const [passwordDraft, setPasswordDraft] = useState('');
   const playerCount = view.participants.filter((entry) => entry.role === 'player').length;
   // "Use only custom words" needs enough custom words (spec 006, AC-006-09).
   const onlyAllowed = editable && view.customWordCount >= CUSTOM_WORDS_ONLY_MIN;
+
+  const handlePasswordSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = passwordDraft.trim();
+    if (!trimmed) return;
+    send({ type: 'room.password.set', password: trimmed });
+    setPasswordDraft('');
+  };
 
   const numeric = (
     name: NumericSetting,
@@ -173,6 +189,99 @@ export function SettingsPanel({ view, editable }: SettingsPanelProps) {
           </span>
         </label>
       </div>
+
+      <div className="flex flex-col gap-3 border-t border-line pt-4">
+        <h3 className="text-label font-semibold text-fg">{t('roomAccess.title')}</h3>
+        {editable ? (
+          <>
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                data-testid="room-lock-toggle"
+                checked={view.locked}
+                onChange={(event) => send({ type: 'room.lock', locked: event.target.checked })}
+                className="mt-0.5 size-5 shrink-0 accent-accent"
+              />
+              <span className="flex flex-col">
+                <span className="flex items-center gap-1.5 text-label text-fg">
+                  {view.locked ? (
+                    <Lock size={14} strokeWidth={1.75} aria-hidden />
+                  ) : (
+                    <LockOpen size={14} strokeWidth={1.75} aria-hidden />
+                  )}
+                  {t('roomAccess.lock')}
+                </span>
+                <span className="text-caption text-fg-secondary">{t('roomAccess.lockHint')}</span>
+              </span>
+            </label>
+
+            <form onSubmit={handlePasswordSubmit} className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-caption text-fg-secondary">
+                  <KeyRound size={14} strokeWidth={1.75} aria-hidden />
+                  {view.hasPassword ? t('roomAccess.passwordSet') : t('roomAccess.noPassword')}
+                </span>
+                {view.hasPassword ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    data-testid="room-password-clear"
+                    onClick={() => send({ type: 'room.password.set', password: null })}
+                  >
+                    {t('roomAccess.clearPassword')}
+                  </Button>
+                ) : null}
+              </div>
+              <div className="flex items-end gap-2">
+                <TextField
+                  label={t('roomAccess.passwordLabel')}
+                  hideLabel
+                  type="password"
+                  name="hostRoomPassword"
+                  autoComplete="new-password"
+                  maxLength={ROOM_PASSWORD_MAX_LENGTH}
+                  value={passwordDraft}
+                  onChange={(event) => setPasswordDraft(event.target.value)}
+                  placeholder={t('roomAccess.passwordPlaceholder')}
+                  data-testid="room-password-input"
+                  className="min-w-0 flex-1"
+                />
+                <Button
+                  type="submit"
+                  disabled={passwordDraft.trim().length === 0}
+                  data-testid="room-password-set"
+                >
+                  {t('roomAccess.setPassword')}
+                </Button>
+              </div>
+            </form>
+          </>
+        ) : (
+          <div className="flex flex-wrap gap-2 text-caption text-fg-secondary">
+            <span
+              data-testid="room-lock-status"
+              className="inline-flex items-center gap-1.5 rounded-full bg-surface-overlay px-2.5 py-1"
+            >
+              {view.locked ? (
+                <Lock size={13} strokeWidth={1.75} aria-hidden />
+              ) : (
+                <LockOpen size={13} strokeWidth={1.75} aria-hidden />
+              )}
+              {view.locked ? t('roomAccess.lockedStatus') : t('roomAccess.unlockedStatus')}
+            </span>
+            {view.hasPassword ? (
+              <span
+                data-testid="room-password-status"
+                className="inline-flex items-center gap-1.5 rounded-full bg-surface-overlay px-2.5 py-1"
+              >
+                <KeyRound size={13} strokeWidth={1.75} aria-hidden />
+                {t('roomAccess.passwordSet')}
+              </span>
+            ) : null}
+          </div>
+        )}
+      </div>
+
       {editable ? null : (
         <p className="flex items-center gap-2 text-caption text-fg-muted">
           <Lock size={14} strokeWidth={1.75} aria-hidden />

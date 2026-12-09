@@ -130,6 +130,9 @@ export type Labels = Partial<Record<LabelName, string>> & {
 export const EXCLUDED_JOIN_REASONS: readonly string[] = [
   'room_not_found',
   'room_full',
+  'room_locked',
+  'password_required',
+  'wrong_password',
   'kicked',
   'invalid_nickname',
   'invalid_avatar',

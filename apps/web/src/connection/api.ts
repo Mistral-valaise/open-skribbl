@@ -24,15 +24,26 @@ export async function createRoom(language: Language): Promise<CreateRoomResult> 
   }
 }
 
-export type RoomLookup = 'found' | 'missing' | 'unreachable';
+export type RoomLookup =
+  | { status: 'found'; locked: boolean; hasPassword: boolean }
+  | { status: 'missing' }
+  | { status: 'unreachable' };
 
 export async function lookUpRoom(code: string, signal?: AbortSignal): Promise<RoomLookup> {
   try {
     const response = await fetch(`/api/rooms/${encodeURIComponent(code)}`, { signal });
-    if (response.status === 404) return 'missing';
-    return response.ok ? 'found' : 'unreachable';
+    if (response.status === 404) return { status: 'missing' };
+    if (!response.ok) return { status: 'unreachable' };
+    const body: unknown = await response.json();
+    const record =
+      typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
+    return {
+      status: 'found',
+      locked: record.locked === true,
+      hasPassword: record.hasPassword === true,
+    };
   } catch {
-    return 'unreachable';
+    return { status: 'unreachable' };
   }
 }
 

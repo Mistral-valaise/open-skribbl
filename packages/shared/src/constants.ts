@@ -9,7 +9,7 @@ export const ROOM_CODE_LENGTH = 6;
 export const MAX_SPECTATORS = 8;
 export const MIN_PLAYERS_TO_START = 2;
 
-/** Spec 002 and 007 — phase and presence timing, in milliseconds. */
+/** Spec 002, 007 and 013 — phase, presence and pause timing, in milliseconds. */
 export const TIMING = {
   choosingMs: 15_000,
   turnEndMs: 6_000,
@@ -17,7 +17,11 @@ export const TIMING = {
   drawerGraceMs: 10_000,
   tooFewPlayersGraceMs: 10_000,
   emptyRoomMs: 5 * 60_000,
+  pauseMaxMs: 5 * 60_000,
 } as const;
+
+/** Spec 014 — room password maximum length in UTF-16 code units. */
+export const ROOM_PASSWORD_MAX_LENGTH = 64;
 
 /** Spec 007 — client reconnect backoff: the listed delays, then `steadyMs` for every further try. */
 export const RECONNECT = { delaysMs: [500, 1_000, 2_000, 4_000], steadyMs: 5_000 } as const;
@@ -73,10 +77,11 @@ export const RATE_LIMITS = {
   dropWindowMs: 10_000,
 } as const;
 
-/** Spec 014 — HTTP rate-limiting and bucket-table bounds. */
+/** Spec 014 — HTTP and room-auth rate-limiting and bucket-table bounds. */
 export const HTTP_RATE_LIMITS = {
   roomCreatePerMinute: 10,
   roomLookupPerMinute: 30,
+  roomAuthPerMinute: 5,
   maxBuckets: 10_000,
   bucketTtlMs: 10 * 60_000,
 } as const;

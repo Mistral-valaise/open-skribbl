@@ -15,7 +15,7 @@ import { SpanKind } from '@opentelemetry/api';
 import type { WebSocket } from 'ws';
 import type { Logger } from './app.js';
 import type { Clock } from './clock.js';
-import { TokenBucket, WindowCounter } from './rateLimit.js';
+import { TokenBucket, WindowCounter, type BoundedBucketMap } from './rateLimit.js';
 import type { RoomRegistry } from './rooms/registry.js';
 import type { Room } from './rooms/room.js';
 import {
@@ -38,6 +38,10 @@ export interface GatewayOptions {
   heartbeatIntervalMs?: number;
   /** Outbound buffered bytes ceiling before terminating a slow client (spec 014). */
   maxBufferedBytes?: number;
+  /** Connecting client IP for per-IP/room password rate limiting (spec 014). */
+  clientIp?: string;
+  /** Shared bounded rate-limit table for room password authentication attempts (spec 014). */
+  authBuckets?: BoundedBucketMap;
 }
 
 /** What handling one inbound frame came to. */
@@ -190,6 +194,31 @@ export function handleConnection(
       }
       const target = registry.get(message.roomCode);
       if (!target) return refuse('room_not_found', message, startedAt);
+
+      const resuming = target.canResume(message.sessionToken);
+      if (!resuming) {
+        if (target.isBanned(message.clientId)) {
+          return refuse('kicked', message, startedAt);
+        }
+        if (target.state.locked) {
+          return refuse('room_locked', message, startedAt);
+        }
+        if (target.hasPassword) {
+          const authKey = `${options.clientIp ?? 'unknown'}:${target.code}`;
+          if (options.authBuckets && !options.authBuckets.take(authKey, clock.now())) {
+            telemetry.count('rateLimitHits', { 'kritzel.scope': 'control' });
+            return refuse('rate_limited', message, startedAt);
+          }
+          const candidate = message.password?.trim() ?? '';
+          if (candidate.length === 0) {
+            return refuse('password_required', message, startedAt);
+          }
+          if (!target.verifyPassword(candidate)) {
+            return refuse('wrong_password', message, startedAt);
+          }
+        }
+      }
+
       clearPreJoin();
       room = target;
       room.attach({ id: connId, send, close: () => socket.close(1000) });
@@ -219,6 +248,11 @@ export function handleConnection(
     if (scope !== null && !buckets[scope].take(clock.now())) {
       telemetry.count('rateLimitHits', { 'kritzel.scope': scope });
       return drop('rate_limited');
+    }
+
+    if (message.type === 'room.password.set') {
+      const signals = room.setPassword(participantId, message.password);
+      return { code: signals.find((signal) => signal.kind === 'rejected')?.code, signals };
     }
 
     const signals = room.dispatch(toEvent(message, participantId));
@@ -310,6 +344,14 @@ function rateLimitScope(type: Exclude<ClientMessage, { type: 'join' }>['type']):
       return 'reaction';
     case 'game.start':
     case 'game.playAgain':
+    case 'game.pause':
+    case 'game.resume':
+    case 'game.returnToLobby':
+    case 'turn.skip':
+    case 'room.lock':
+    case 'room.password.set':
+    case 'host.transfer':
+    case 'player.role.set':
     case 'player.kick':
     case 'word.choose':
       return 'control';
@@ -317,7 +359,7 @@ function rateLimitScope(type: Exclude<ClientMessage, { type: 'join' }>['type']):
 }
 
 function toEvent(
-  message: Exclude<ClientMessage, { type: 'join' }>,
+  message: Exclude<ClientMessage, { type: 'join' } | { type: 'room.password.set' }>,
   participantId: string,
 ): RoomEvent {
   switch (message.type) {
@@ -329,6 +371,20 @@ function toEvent(
       return { type: 'startGame', participantId };
     case 'game.playAgain':
       return { type: 'playAgain', participantId };
+    case 'game.pause':
+      return { type: 'pauseGame', participantId };
+    case 'game.resume':
+      return { type: 'resumeGame', participantId };
+    case 'game.returnToLobby':
+      return { type: 'returnToLobby', participantId };
+    case 'turn.skip':
+      return { type: 'skipTurn', participantId };
+    case 'room.lock':
+      return { type: 'setLock', participantId, locked: message.locked };
+    case 'host.transfer':
+      return { type: 'transferHost', participantId, targetId: message.playerId };
+    case 'player.role.set':
+      return { type: 'setRole', participantId, role: message.role };
     case 'player.kick':
       return { type: 'kick', participantId, targetId: message.playerId };
     case 'word.choose':

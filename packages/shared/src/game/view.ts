@@ -1,6 +1,7 @@
 import type { GalleryEntry, ParticipantView, RankingEntry, RoomView } from '../protocol.js';
 import { rank } from '../scoring.js';
 import { buildMask } from '../words/mask.js';
+import { computeMatchAwards, computeTeamResults, computeTeamScores } from './awards.js';
 import type { RoomState, Turn } from './state.js';
 
 /**
@@ -20,6 +21,7 @@ export function viewFor(state: RoomState, participantId: string, now: number): R
       nickname: candidate.nickname,
       avatar: candidate.avatar,
       role: candidate.role,
+      team: candidate.role === 'player' && state.settings.mode === 'team' ? candidate.team : null,
       connected: candidate.connId !== null,
       waiting: candidate.waiting,
       score: candidate.score,
@@ -30,9 +32,11 @@ export function viewFor(state: RoomState, participantId: string, now: number): R
   const wordKnown = turn !== null && turn.word !== null;
   const inTurn = state.phase === 'drawing' || state.phase === 'turnEnd';
   const turnOver = state.phase === 'turnEnd' || state.phase === 'gameEnd';
+  // Strictly withhold secret word from spectators and opposing team members during `drawing` (AC-013-19).
   const maySeeWord =
     wordKnown && (turnOver || turn.drawerId === participantId || participantId in turn.guessed);
   const isHost = state.hostId === participantId;
+  const favoriteTurn = state.phase === 'gameEnd' ? favorite(state) : null;
 
   return {
     code: state.code,
@@ -50,6 +54,7 @@ export function viewFor(state: RoomState, participantId: string, now: number): R
     settings: isHost ? state.settings : { ...state.settings, customWords: [] },
     customWordCount: state.settings.customWords.length,
     participants,
+    teamScores: computeTeamScores(state),
     round: state.game?.round ?? 0,
     totalRounds: state.settings.rounds,
     drawerId:
@@ -64,7 +69,13 @@ export function viewFor(state: RoomState, participantId: string, now: number): R
         : null,
     results:
       state.phase === 'gameEnd'
-        ? { ranking: finalRanking(state), gallery: gallery(state), favorite: favorite(state) }
+        ? {
+            ranking: finalRanking(state),
+            gallery: gallery(state),
+            favorite: favoriteTurn,
+            teams: computeTeamResults(state),
+            awards: computeMatchAwards(state, favoriteTurn),
+          }
         : null,
   };
 }
@@ -81,6 +92,7 @@ export function finalRanking(state: RoomState): RankingEntry[] {
     id: entry.id,
     nickname: entry.nickname,
     avatar: entry.avatar,
+    team: state.settings.mode === 'team' ? entry.team : null,
     score: entry.score,
     rank: entry.rank,
     left: entry.left,

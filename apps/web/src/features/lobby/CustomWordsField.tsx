@@ -8,10 +8,21 @@ import {
   type RoomView,
   type Settings,
 } from '@kritzel/shared';
-import { useEffect, useId, useRef, useState } from 'react';
+import { BookmarkPlus, Download, Trash2, Upload } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { t } from '../../i18n/index.js';
 import { send } from '../../store/session.js';
+import { Button } from '../../ui/Button.js';
 import { cx } from '../../ui/cx.js';
+import { IconButton } from '../../ui/IconButton.js';
+import {
+  deleteWordPack,
+  downloadWordPackTxt,
+  loadWordPacks,
+  parseWordPackTxt,
+  saveWordPack,
+  type SavedWordPack,
+} from './localPacks.js';
 
 /** Typing pauses this long before the words are sent; leaving the field sends at once. */
 const SEND_DELAY_MS = 300;
@@ -33,6 +44,10 @@ export function CustomWordsField({ view }: { view: RoomView }) {
   const { customWords, customWordsOnly } = view.settings;
   const [text, setText] = useState(() => toText(customWords));
   const [tooLarge, setTooLarge] = useState(false);
+  const [importError, setImportError] = useState(false);
+  const [packName, setPackName] = useState('');
+  const [packs, setPacks] = useState<SavedWordPack[]>(() => loadWordPacks());
+  const fileInputRef = useRef<HTMLInputElement>(null);
   // The words the server is known to have, or is about to have, as last seen from here.
   const known = useRef(fingerprint(customWords));
   const timer = useRef<number | undefined>(undefined);
@@ -69,8 +84,34 @@ export function CustomWordsField({ view }: { view: RoomView }) {
   const handleChange = (value: string) => {
     setText(value);
     setTooLarge(false);
+    setImportError(false);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => commit(value), SEND_DELAY_MS);
+  };
+
+  const applyWords = (words: readonly string[]) => {
+    const nextText = toText(words);
+    setText(nextText);
+    setTooLarge(false);
+    setImportError(false);
+    commit(nextText);
+  };
+
+  const handleFileImport = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const content = await file.text();
+      const result = parseWordPackTxt(content);
+      if (!result.ok || result.words.length === 0) {
+        setImportError(true);
+        return;
+      }
+      applyWords(result.words);
+    } catch {
+      setImportError(true);
+    }
   };
 
   const parsed = parseCustomWords(text);
@@ -85,9 +126,12 @@ export function CustomWordsField({ view }: { view: RoomView }) {
     errors.push(t('settings.customWordsTooMany', { max: CUSTOM_WORDS_MAX }));
   }
   if (tooLarge) errors.push(t('settings.customWordsTooLarge'));
+  if (importError) errors.push(t('wordPacks.importError'));
+
+  const canSaveOrExport = parsed.ok && parsed.words.length > 0;
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3">
         <label htmlFor={fieldId} className="text-label text-fg-secondary">
           {t('settings.customWords')}
@@ -127,6 +171,101 @@ export function CustomWordsField({ view }: { view: RoomView }) {
           {errors.map((error) => (
             <p key={error}>{error}</p>
           ))}
+        </div>
+      ) : null}
+
+      {/* Local-only .txt import/export and saved browser word packs (spec 013, AC-013-17). */}
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".txt,text/plain"
+          aria-label={t('wordPacks.import')}
+          tabIndex={-1}
+          className="hidden"
+          data-testid="wordpack-file-input"
+          onChange={handleFileImport}
+        />
+        <Button
+          type="button"
+          variant="ghost"
+          icon={<Upload size={14} strokeWidth={1.75} aria-hidden />}
+          data-testid="wordpack-import"
+          onClick={() => fileInputRef.current?.click()}
+        >
+          {t('wordPacks.import')}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={!canSaveOrExport}
+          icon={<Download size={14} strokeWidth={1.75} aria-hidden />}
+          data-testid="wordpack-export"
+          onClick={() => {
+            if (parsed.ok && parsed.words.length > 0) {
+              downloadWordPackTxt('kritzel-words.txt', parsed.words);
+            }
+          }}
+        >
+          {t('wordPacks.export')}
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="text"
+          value={packName}
+          maxLength={40}
+          onChange={(event) => setPackName(event.target.value)}
+          placeholder={t('wordPacks.namePlaceholder')}
+          aria-label={t('wordPacks.namePlaceholder')}
+          data-testid="wordpack-name-input"
+          className="min-h-9 min-w-0 flex-1 rounded-sm border border-line bg-surface-overlay px-2.5 text-caption text-fg"
+        />
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={!canSaveOrExport || packName.trim().length === 0}
+          icon={<BookmarkPlus size={14} strokeWidth={1.75} aria-hidden />}
+          data-testid="wordpack-save"
+          onClick={() => {
+            if (!parsed.ok || parsed.words.length === 0) return;
+            setPacks(saveWordPack(packName, parsed.words));
+            setPackName('');
+          }}
+        >
+          {t('wordPacks.save')}
+        </Button>
+      </div>
+
+      {packs.length > 0 ? (
+        <div className="flex flex-col gap-1.5 pt-1">
+          <span className="text-caption text-fg-muted">{t('wordPacks.savedTitle')}</span>
+          <ul className="flex flex-wrap gap-1.5" data-testid="saved-wordpacks-list">
+            {packs.map((pack) => (
+              <li
+                key={pack.id}
+                className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-overlay py-0.5 pr-1 pl-2.5 text-caption text-fg"
+              >
+                <button
+                  type="button"
+                  data-testid="wordpack-load"
+                  onClick={() => applyWords(pack.words)}
+                  className="cursor-pointer hover:text-accent-fg"
+                >
+                  {pack.name} ({pack.words.length})
+                </button>
+                <IconButton
+                  data-testid="wordpack-delete"
+                  label={t('wordPacks.delete', { name: pack.name })}
+                  icon={<Trash2 size={13} strokeWidth={1.75} aria-hidden />}
+                  tone="danger"
+                  className="size-6"
+                  onClick={() => setPacks(deleteWordPack(pack.id))}
+                />
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
     </div>

@@ -2,8 +2,11 @@ import { z } from './zod.js';
 import {
   CHAT_MAX_LENGTH,
   CUSTOM_WORDS_MAX,
+  GAME_MODES,
+  GAME_PRESETS,
   REACTION_EMOJI,
   ROOM_PASSWORD_MAX_LENGTH,
+  TEAMS,
   WORD_MAX_LENGTH,
 } from './constants.js';
 import { drawOpSchema, type DrawItem, type DrawOp } from './drawing.js';
@@ -20,14 +23,18 @@ export const LANGUAGES = ['en', 'de', 'es', 'fr'] as const;
 export type Language = (typeof LANGUAGES)[number];
 export const DIFFICULTIES = ['easy', 'medium', 'hard', 'mixed'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
+export type GameMode = (typeof GAME_MODES)[number];
+export type Team = (typeof TEAMS)[number];
+export type GamePresetId = keyof typeof GAME_PRESETS;
 export type Role = 'player' | 'spectator';
 export type Phase = 'lobby' | 'choosing' | 'drawing' | 'turnEnd' | 'gameEnd';
 export type TurnEndReason =
   'time_up' | 'all_guessed' | 'drawer_left' | 'not_enough_players' | 'host_skipped';
 
-/** Spec 001, "Settings". */
+/** Spec 001, "Settings" and spec 013 ("Game modes"). */
 export const settingsSchema = z.object({
   language: z.enum(LANGUAGES),
+  mode: z.enum(GAME_MODES),
   rounds: z.number().int().min(1).max(10),
   drawTime: z
     .number()
@@ -47,11 +54,12 @@ export type Settings = z.infer<typeof settingsSchema>;
 export function defaultSettings(language: Language = 'en'): Settings {
   return {
     language,
-    rounds: 3,
-    drawTime: 80,
-    wordChoices: 3,
-    hints: 2,
-    difficulty: 'mixed',
+    mode: GAME_PRESETS.classic.mode,
+    rounds: GAME_PRESETS.classic.rounds,
+    drawTime: GAME_PRESETS.classic.drawTime,
+    wordChoices: GAME_PRESETS.classic.wordChoices,
+    hints: GAME_PRESETS.classic.hints,
+    difficulty: GAME_PRESETS.classic.difficulty,
     maxPlayers: 8,
     customWords: [],
     customWordsOnly: false,
@@ -95,6 +103,12 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('host.transfer'), playerId: z.string().max(32) }),
   z.object({ type: z.literal('player.role.set'), role: z.enum(['player', 'spectator']) }),
+  z.object({
+    type: z.literal('player.team.set'),
+    team: z.enum(TEAMS),
+    playerId: z.string().max(32).optional(),
+  }),
+  z.object({ type: z.literal('teams.shuffle') }),
   z.object({ type: z.literal('player.kick'), playerId: z.string().max(32) }),
   z.object({ type: z.literal('word.choose'), index: z.number().int().min(0).max(9) }),
   z.object({ type: z.literal('draw.op'), op: drawOpSchema }),
@@ -141,7 +155,8 @@ export type SystemMessageKey =
   | 'kicked'
   | 'game_paused'
   | 'game_resumed'
-  | 'returned_to_lobby';
+  | 'returned_to_lobby'
+  | 'teams_shuffled';
 
 export type ChatChannel = 'all' | 'guessed';
 export type ReactionEmoji = (typeof REACTION_EMOJI)[number];
@@ -185,6 +200,8 @@ export interface ParticipantView {
   nickname: string;
   avatar: Avatar;
   role: Role;
+  /** Team assignment in Team Battle (`null` in classic mode or for spectators). */
+  team: Team | null;
   connected: boolean;
   /** Joined during the current turn and watches until the next one (spec 007). */
   waiting: boolean;
@@ -198,9 +215,29 @@ export interface RankingEntry {
   id: string;
   nickname: string;
   avatar: Avatar;
+  team: Team | null;
   score: number;
   rank: number;
   left: boolean;
+}
+
+export type AwardId = 'fastest_guesser' | 'crowd_favorite' | 'sharpshooter';
+
+export interface MatchAward {
+  id: AwardId;
+  playerId: string;
+  nickname: string;
+  avatar: Avatar | null;
+  team: Team | null;
+  /** Numeric stat backing the award (elapsed ms, likes count, or correct guess count). */
+  value: number;
+}
+
+export interface TeamResults {
+  scores: Record<Team, number>;
+  avgGuessMs: Record<Team, number | null>;
+  winner: Team | 'tie';
+  tieBreaker: 'score' | 'avg_guess_time' | 'tie';
 }
 
 /** What one participant may see of the room (spec 002, "Snapshot contents"). */
@@ -222,6 +259,8 @@ export interface RoomView {
   settings: Settings;
   customWordCount: number;
   participants: ParticipantView[];
+  /** Cumulative team totals (spec 013, AC-013-21). */
+  teamScores: Record<Team, number>;
   round: number;
   totalRounds: number;
   drawerId: string | null;
@@ -242,6 +281,10 @@ export interface RoomView {
     gallery: GalleryEntry[];
     /** `turnIndex` of the crowd favourite, or null when no drawing got a thumbs-up. */
     favorite: number | null;
+    /** Team totals and winner when `settings.mode === 'team'`, otherwise null. */
+    teams: TeamResults | null;
+    /** Deterministic match awards (spec 013, AC-013-21). */
+    awards: MatchAward[];
   } | null;
 }
 

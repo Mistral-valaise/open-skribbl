@@ -352,6 +352,8 @@ function rateLimitScope(type: Exclude<ClientMessage, { type: 'join' }>['type']):
     case 'room.password.set':
     case 'host.transfer':
     case 'player.role.set':
+    case 'player.team.set':
+    case 'teams.shuffle':
     case 'player.kick':
     case 'word.choose':
       return 'control';
@@ -385,6 +387,15 @@ function toEvent(
       return { type: 'transferHost', participantId, targetId: message.playerId };
     case 'player.role.set':
       return { type: 'setRole', participantId, role: message.role };
+    case 'player.team.set':
+      return {
+        type: 'setTeam',
+        participantId,
+        team: message.team,
+        ...(message.playerId === undefined ? {} : { targetId: message.playerId }),
+      };
+    case 'teams.shuffle':
+      return { type: 'shuffleTeams', participantId };
     case 'player.kick':
       return { type: 'kick', participantId, targetId: message.playerId };
     case 'word.choose':

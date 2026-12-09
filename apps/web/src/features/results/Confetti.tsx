@@ -16,7 +16,9 @@ const spread = (index: number, salt: number) => ((index * 9301 + salt * 49297) %
  */
 export function Confetti() {
   const [falling, setFalling] = useState(
-    () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    () =>
+      typeof window !== 'undefined' &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
 
   useEffect(() => {

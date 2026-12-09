@@ -1,18 +1,39 @@
 import {
   CUSTOM_WORDS_ONLY_MIN,
+  GAME_PRESETS,
   LANGUAGES,
   ROOM_PASSWORD_MAX_LENGTH,
+  type GamePresetId,
   type RoomView,
   type Settings,
 } from '@kritzel/shared';
-import { KeyRound, ListPlus, Lock, LockOpen } from 'lucide-react';
+import {
+  BookmarkPlus,
+  KeyRound,
+  ListPlus,
+  Lock,
+  LockOpen,
+  SlidersHorizontal,
+  Sparkles,
+  Trash2,
+  Users,
+  Zap,
+} from 'lucide-react';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { t } from '../../i18n/index.js';
 import { send } from '../../store/session.js';
 import { Button } from '../../ui/Button.js';
+import { cx } from '../../ui/cx.js';
 import { SelectField, TextField } from '../../ui/Field.js';
+import { IconButton } from '../../ui/IconButton.js';
 import { Panel } from '../../ui/Panel.js';
 import { CustomWordsField } from './CustomWordsField.js';
+import {
+  deleteHostPreset,
+  loadHostPresets,
+  saveHostPreset,
+  type HostPreset,
+} from './localPacks.js';
 import { SETTING_VALUES } from './settingValues.js';
 
 type NumericSetting = 'rounds' | 'drawTime' | 'wordChoices' | 'hints' | 'maxPlayers';
@@ -61,13 +82,79 @@ interface SettingsPanelProps {
   editable: boolean;
 }
 
-/** The rules of the next game: editable for the host, read-only for everyone else (spec 001). */
+function activePresetOf(settings: Settings, customOpen: boolean): GamePresetId {
+  if (settings.mode === 'team') return 'team';
+  if (customOpen) return 'custom';
+  const q = GAME_PRESETS.quick;
+  if (
+    settings.rounds === q.rounds &&
+    settings.drawTime === q.drawTime &&
+    settings.wordChoices === q.wordChoices
+  ) {
+    return 'quick';
+  }
+  const c = GAME_PRESETS.classic;
+  if (
+    settings.rounds === c.rounds &&
+    settings.drawTime === c.drawTime &&
+    settings.wordChoices === c.wordChoices &&
+    settings.hints === c.hints &&
+    settings.difficulty === c.difficulty &&
+    !settings.customWordsOnly
+  ) {
+    return 'classic';
+  }
+  return 'custom';
+}
+
+const MODE_BUTTONS: readonly { id: GamePresetId; icon: typeof Sparkles }[] = [
+  { id: 'classic', icon: Sparkles },
+  { id: 'quick', icon: Zap },
+  { id: 'custom', icon: SlidersHorizontal },
+  { id: 'team', icon: Users },
+];
+
+/** The rules of the next game: editable for the host, read-only for everyone else (spec 001, 013). */
 export function SettingsPanel({ view, editable }: SettingsPanelProps) {
   const { shown: settings, update } = usePendingSettings(view.settings);
   const [passwordDraft, setPasswordDraft] = useState('');
+  const [customOpen, setCustomOpen] = useState(false);
+  const [presetName, setPresetName] = useState('');
+  const [savedPresets, setSavedPresets] = useState<HostPreset[]>(() => loadHostPresets());
   const playerCount = view.participants.filter((entry) => entry.role === 'player').length;
   // "Use only custom words" needs enough custom words (spec 006, AC-006-09).
   const onlyAllowed = editable && view.customWordCount >= CUSTOM_WORDS_ONLY_MIN;
+  const activePreset = activePresetOf(settings, customOpen);
+
+  const selectPreset = (id: GamePresetId) => {
+    if (!editable) return;
+    if (id === 'custom') {
+      setCustomOpen(true);
+      if (settings.mode !== 'classic') update({ mode: 'classic' });
+      return;
+    }
+    setCustomOpen(false);
+    update({ ...GAME_PRESETS[id] });
+  };
+
+  const handleSavePreset = (event: FormEvent) => {
+    event.preventDefault();
+    if (!presetName.trim()) return;
+    setSavedPresets(
+      saveHostPreset(presetName, {
+        mode: settings.mode,
+        language: settings.language,
+        rounds: settings.rounds,
+        drawTime: settings.drawTime,
+        wordChoices: settings.wordChoices,
+        hints: settings.hints,
+        difficulty: settings.difficulty,
+        maxPlayers: settings.maxPlayers,
+        customWordsOnly: settings.customWordsOnly,
+      }),
+    );
+    setPresetName('');
+  };
 
   const handlePasswordSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -104,6 +191,108 @@ export function SettingsPanel({ view, editable }: SettingsPanelProps) {
   return (
     <Panel className="flex flex-col gap-4 p-4 sm:p-6">
       <h2 className="text-subheading text-fg">{t('settings.title')}</h2>
+
+      {/* Game mode & one-click presets (spec 013, AC-013-16, AC-013-17). */}
+      <div className="flex flex-col gap-2">
+        <span className="text-label text-fg-secondary">{t('mode.label')}</span>
+        <div role="group" aria-label={t('mode.label')} className="grid grid-cols-2 gap-1.5">
+          {MODE_BUTTONS.map(({ id, icon: Icon }) => {
+            const selected = activePreset === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                data-testid={`preset-${id}`}
+                aria-pressed={selected}
+                disabled={!editable}
+                onClick={() => selectPreset(id)}
+                className={cx(
+                  'flex min-h-10 items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-caption font-medium transition-colors motion-fast disabled:cursor-default',
+                  selected
+                    ? 'border-accent bg-accent/15 text-accent-fg'
+                    : 'border-line bg-surface-overlay text-fg-secondary hover:bg-surface-hover hover:text-fg disabled:hover:bg-surface-overlay disabled:hover:text-fg-secondary',
+                )}
+              >
+                <Icon size={14} strokeWidth={1.75} aria-hidden />
+                <span>{t(`mode.${id}`)}</span>
+              </button>
+            );
+          })}
+        </div>
+        {activePreset === 'quick' ? (
+          <p className="text-caption text-fg-muted">{t('mode.quickHint')}</p>
+        ) : null}
+      </div>
+
+      {editable && (customOpen || activePreset === 'custom' || savedPresets.length > 0) ? (
+        <div
+          data-testid="host-presets-section"
+          className="flex flex-col gap-2 rounded-md border border-line bg-surface-overlay/50 p-3"
+        >
+          <span className="text-caption font-medium text-fg-secondary">{t('presets.title')}</span>
+          <form onSubmit={handleSavePreset} className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={presetName}
+              maxLength={40}
+              onChange={(event) => setPresetName(event.target.value)}
+              placeholder={t('presets.namePlaceholder')}
+              aria-label={t('presets.namePlaceholder')}
+              data-testid="preset-name-input"
+              className="min-h-9 min-w-0 flex-1 rounded-sm border border-line bg-surface-overlay px-2.5 text-caption text-fg"
+            />
+            <Button
+              type="submit"
+              variant="secondary"
+              disabled={presetName.trim().length === 0}
+              icon={<BookmarkPlus size={14} strokeWidth={1.75} aria-hidden />}
+              data-testid="preset-save"
+            >
+              {t('presets.save')}
+            </Button>
+          </form>
+          {savedPresets.length === 0 ? (
+            <p className="text-caption text-fg-muted">{t('presets.empty')}</p>
+          ) : (
+            <ul className="flex flex-wrap gap-1.5" data-testid="saved-presets-list">
+              {savedPresets.map((preset) => (
+                <li
+                  key={preset.id}
+                  className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-raised py-0.5 pr-1 pl-2.5 text-caption text-fg"
+                >
+                  <button
+                    type="button"
+                    data-testid="preset-apply"
+                    onClick={() => {
+                      const nextMax = Math.max(playerCount, preset.settings.maxPlayers);
+                      const nextCustomOnly =
+                        preset.settings.customWordsOnly &&
+                        view.customWordCount >= CUSTOM_WORDS_ONLY_MIN;
+                      update({
+                        ...preset.settings,
+                        maxPlayers: nextMax,
+                        customWordsOnly: nextCustomOnly,
+                      });
+                    }}
+                    className="cursor-pointer hover:text-accent-fg"
+                  >
+                    {preset.name}
+                  </button>
+                  <IconButton
+                    data-testid="preset-delete"
+                    label={t('presets.delete', { name: preset.name })}
+                    icon={<Trash2 size={13} strokeWidth={1.75} aria-hidden />}
+                    tone="danger"
+                    className="size-6"
+                    onClick={() => setSavedPresets(deleteHostPreset(preset.id))}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+
       <div className="flex flex-col gap-3">
         <SelectField
           label={t('settings.language')}

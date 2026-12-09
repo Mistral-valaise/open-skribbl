@@ -34,6 +34,7 @@ const NOTE = 'items-center gap-1.5 rounded-full bg-accent/15 px-3 py-1 text-capt
  */
 function PresenceNote({ view }: { view: RoomView }) {
   const me = view.participants.find((entry) => entry.id === view.you.id);
+  const drawer = view.participants.find((entry) => entry.id === view.drawerId);
   // While a drawing is guessed, phones show this in the top bar, above the mask, to save a row.
   const display = view.phase === 'drawing' ? 'hidden sm:flex' : 'flex';
   if (view.you.role === 'spectator') {
@@ -56,6 +57,24 @@ function PresenceNote({ view }: { view: RoomView }) {
       </span>
     );
   }
+  if (
+    view.settings.mode === 'team' &&
+    view.phase === 'drawing' &&
+    me?.team &&
+    drawer?.team &&
+    me.team !== drawer.team
+  ) {
+    return (
+      <span
+        data-testid="opposing-team-note"
+        title={t('team.observingHint')}
+        className={cx(NOTE, display)}
+      >
+        <Eye size={14} strokeWidth={1.75} aria-hidden />
+        {t('team.observing')}
+      </span>
+    );
+  }
   return null;
 }
 
@@ -67,12 +86,18 @@ function StageFooter({ view, drawer }: { view: RoomView; drawer: ParticipantView
   const me = view.participants.find((entry) => entry.id === view.you.id);
   const isDrawer = view.drawerId === view.you.id;
   const drawing = view.phase === 'drawing';
-  // Everyone but the drawer reacts; only the turn's guessers like (spec 008).
+  const isOpposingTeam =
+    view.settings.mode === 'team' &&
+    me?.team != null &&
+    drawer?.team != null &&
+    me.team !== drawer.team;
+  // Everyone but the drawer reacts; only the turn's guessers like (spec 008, spec 013).
   const canReact = drawing && !isDrawer;
   const canLike =
     (drawing || (view.phase === 'turnEnd' && view.word !== null)) &&
     view.you.role === 'player' &&
     !isDrawer &&
+    !isOpposingTeam &&
     me?.waiting !== true;
 
   return (

@@ -8,7 +8,7 @@ const placeholders = (text: string) =>
 describe('dictionaries', () => {
   const englishKeys = Object.keys(DICTIONARIES.en).sort();
 
-  it('AC-006-03, AC-013-14: the de, es and fr dictionaries have exactly the keys of en', () => {
+  it('AC-006-03, AC-013-14, AC-013-23: the de, es and fr dictionaries have exactly the keys of en', () => {
     expect(Object.keys(DICTIONARIES).sort()).toEqual([...LANGUAGES].sort());
     for (const language of ['de', 'es', 'fr'] as const) {
       expect(Object.keys(DICTIONARIES[language]).sort(), language).toEqual(englishKeys);

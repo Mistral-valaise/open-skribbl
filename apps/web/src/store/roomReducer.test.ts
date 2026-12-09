@@ -24,6 +24,7 @@ function view(phase: Phase, patch: Partial<RoomView> = {}): RoomView {
     settings: defaultSettings(),
     customWordCount: 0,
     participants: [],
+    teamScores: { a: 0, b: 0 },
     round: 1,
     totalRounds: 3,
     drawerId: 'p1',

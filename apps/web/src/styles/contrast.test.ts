@@ -76,6 +76,7 @@ const PAIRS: readonly (readonly [
   ['--danger', '--bg-raised', TEXT, 'form errors in panels, kicked notice in the chat'],
   ['--danger', '--bg-overlay', TEXT, 'hovered kick button on a player tile'],
   ['--info', '--bg-raised', TEXT, 'system messages in the chat'],
+  ['--info', '--bg-overlay', TEXT, 'Team A badge and header'],
   // Interface glyphs
   ['--accent', '--bg-base', GLYPH, 'focus ring on the page'],
   ['--accent', '--bg-raised', GLYPH, 'timer ring, focus ring in panels'],

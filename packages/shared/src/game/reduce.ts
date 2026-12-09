@@ -21,6 +21,7 @@ import {
   type Role,
   type ServerMessage,
   type SystemMessageKey,
+  type Team,
   type TurnEndReason,
 } from '../protocol.js';
 import { drawerPoints, guessPoints } from '../scoring.js';
@@ -76,6 +77,8 @@ export type RoomEvent =
   | { type: 'setHasPassword'; participantId: string; hasPassword: boolean }
   | { type: 'transferHost'; participantId: string; targetId: string }
   | { type: 'setRole'; participantId: string; role: Role }
+  | { type: 'setTeam'; participantId: string; team: Team; targetId?: string }
+  | { type: 'shuffleTeams'; participantId: string }
   | { type: 'kick'; participantId: string; targetId: string }
   | { type: 'chooseWord'; participantId: string; index: number }
   | { type: 'drawOp'; participantId: string; op: DrawOp }
@@ -160,6 +163,10 @@ class Machine {
         return this.transferHost(seat, event.targetId);
       case 'setRole':
         return this.setRole(seat, event.role);
+      case 'setTeam':
+        return this.setTeam(seat, event.team, event.targetId);
+      case 'shuffleTeams':
+        return this.shuffleTeams(seat);
       case 'kick':
         return this.kick(seat, event.targetId);
       case 'chooseWord':
@@ -219,6 +226,24 @@ class Machine {
     return this.state.phase === 'choosing' || this.state.phase === 'drawing';
   }
 
+  /** Picks the team with fewer seated players (`a` on tie) for balanced joins (AC-013-18, AC-013-20). */
+  private pickBalancedTeam(): Team {
+    let a = 0;
+    let b = 0;
+    for (const candidate of this.state.seats) {
+      if (candidate.role !== 'player') continue;
+      if (candidate.team === 'a') a += 1;
+      else if (candidate.team === 'b') b += 1;
+    }
+    return b < a ? 'b' : 'a';
+  }
+
+  private balanceAllTeams(players: readonly Seat[]): void {
+    players.forEach((candidate, index) => {
+      candidate.team = index % 2 === 0 ? 'a' : 'b';
+    });
+  }
+
   // ── joining and leaving ────────────────────────────────────────────────
 
   private join(event: Extract<RoomEvent, { type: 'join' }>): void {
@@ -256,6 +281,8 @@ class Machine {
       ),
       avatar: event.avatar,
       role: event.role,
+      team:
+        event.role === 'player' && state.settings.mode === 'team' ? this.pickBalancedTeam() : null,
       joinedSeq: state.nextSeq++,
       score: 0,
       waiting: event.role === 'player' && this.inTurn,
@@ -357,6 +384,7 @@ class Machine {
           id: seat.id,
           nickname: seat.nickname,
           avatar: seat.avatar,
+          team: seat.team,
           score: seat.score,
           joinedSeq: seat.joinedSeq,
         },
@@ -441,24 +469,44 @@ class Machine {
       return this.error(seat, 'invalid_custom_words');
     }
 
+    const prevMode = state.settings.mode;
     state.settings = next;
+    if (prevMode !== 'team' && next.mode === 'team') {
+      const players = state.seats.filter(isPlayer).sort((a, b) => a.joinedSeq - b.joinedSeq);
+      this.balanceAllTeams(players);
+    } else if (prevMode === 'team' && next.mode !== 'team') {
+      for (const candidate of state.seats) candidate.team = null;
+    }
     this.changed();
   }
 
   private startGame(seat: Seat): void {
     const { state } = this;
     if (state.hostId !== seat.id || state.phase !== 'lobby') return this.error(seat, 'not_allowed');
-    if (connectedPlayers(state).length < MIN_PLAYERS_TO_START)
-      return this.error(seat, 'not_enough_players');
+    const connected = connectedPlayers(state);
+    if (connected.length < MIN_PLAYERS_TO_START) return this.error(seat, 'not_enough_players');
+
+    if (state.settings.mode === 'team') {
+      for (const candidate of state.seats) {
+        if (candidate.role === 'player' && candidate.team === null) {
+          candidate.team = this.pickBalancedTeam();
+        }
+      }
+      const hasA = connected.some((candidate) => candidate.team === 'a');
+      const hasB = connected.some((candidate) => candidate.team === 'b');
+      if (!hasA || !hasB) return this.error(seat, 'not_enough_players');
+    }
 
     for (const other of state.seats) other.score = 0;
     state.game = {
       round: 1,
-      order: this.playerOrder(),
+      order: this.playerOrder(null),
       orderIndex: -1,
       usedWords: [],
       turns: [],
       leftPlayers: [],
+      guessRecords: [],
+      lastDrawerTeam: null,
       endAfterTurn: false,
     };
     this.nextTurn();
@@ -524,7 +572,42 @@ class Machine {
     const capacity = role === 'player' ? state.settings.maxPlayers : MAX_SPECTATORS;
     if (sameRole >= capacity) return this.error(seat, 'room_full');
     seat.role = role;
+    seat.team =
+      role === 'player' && state.settings.mode === 'team' ? this.pickBalancedTeam() : null;
     seat.waiting = false;
+    this.changed();
+  }
+
+  /** Switches a player's team in the lobby during Team Battle (spec 013, AC-013-18). */
+  private setTeam(seat: Seat, team: Team, targetId?: string): void {
+    const { state } = this;
+    if (state.phase !== 'lobby' || state.settings.mode !== 'team') {
+      return this.error(seat, 'not_allowed');
+    }
+    const target = targetId ? this.seat(targetId) : seat;
+    if (!target || !isPlayer(target) || (target.id !== seat.id && state.hostId !== seat.id)) {
+      return this.error(seat, 'not_allowed');
+    }
+    if (target.team === team) return;
+    target.team = team;
+    this.changed();
+  }
+
+  /** Host-only balanced Fisher-Yates team shuffle in lobby (spec 013, AC-013-18). */
+  private shuffleTeams(seat: Seat): void {
+    const { state, ctx } = this;
+    if (state.hostId !== seat.id || state.phase !== 'lobby' || state.settings.mode !== 'team') {
+      return this.error(seat, 'not_allowed');
+    }
+    const players = state.seats.filter(isPlayer).sort((a, b) => a.joinedSeq - b.joinedSeq);
+    for (let i = players.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(ctx.random() * (i + 1));
+      const tmp = players[i]!;
+      players[i] = players[j]!;
+      players[j] = tmp;
+    }
+    this.balanceAllTeams(players);
+    this.system('teams_shuffled', {});
     this.changed();
   }
 
@@ -650,11 +733,23 @@ class Machine {
 
   // ── game loop ──────────────────────────────────────────────────────────
 
-  private playerOrder(): string[] {
-    return this.state.seats
-      .filter(isPlayer)
-      .sort((a, b) => a.joinedSeq - b.joinedSeq)
-      .map((seat) => seat.id);
+  private playerOrder(lastDrawerTeam: Team | null = null): string[] {
+    const players = this.state.seats.filter(isPlayer).sort((a, b) => a.joinedSeq - b.joinedSeq);
+    if (this.state.settings.mode !== 'team') {
+      return players.map((seat) => seat.id);
+    }
+    // Alternate Team A and Team B drawers; across round boundaries, start with the opposite team (AC-013-19, AC-013-20).
+    const teamA = players.filter((seat) => seat.team === 'a');
+    const teamB = players.filter((seat) => seat.team !== 'a');
+    const first = lastDrawerTeam === 'a' ? teamB : teamA;
+    const second = lastDrawerTeam === 'a' ? teamA : teamB;
+    const interleaved: string[] = [];
+    const maxLen = Math.max(first.length, second.length);
+    for (let i = 0; i < maxLen; i += 1) {
+      if (i < first.length) interleaved.push(first[i]!.id);
+      if (i < second.length) interleaved.push(second[i]!.id);
+    }
+    return interleaved;
   }
 
   private nextTurn(): void {
@@ -668,7 +763,7 @@ class Machine {
       if (game.orderIndex >= game.order.length) {
         if (game.round >= state.settings.rounds) return this.endGame();
         game.round += 1;
-        game.order = this.playerOrder();
+        game.order = this.playerOrder(game.lastDrawerTeam);
         game.orderIndex = 0;
       }
       const candidate = this.seat(game.order[game.orderIndex] ?? '');
@@ -692,6 +787,7 @@ class Machine {
     });
     if (choices.length === 0) return this.endGame();
     game.usedWords = [...game.usedWords, ...choices.map(wordKey)];
+    game.lastDrawerTeam = drawer.team;
 
     state.turn = {
       drawerId: drawer.id,
@@ -735,10 +831,16 @@ class Machine {
   private startDrawing(word: string): void {
     const { state, ctx } = this;
     const turn = state.turn!;
+    const drawer = this.seat(turn.drawerId);
     const drawTimeMs = state.settings.drawTime * 1000;
     turn.word = word;
     turn.guesserIds = connectedPlayers(state)
-      .filter((seat) => seat.id !== turn.drawerId && !seat.waiting)
+      .filter(
+        (seat) =>
+          seat.id !== turn.drawerId &&
+          !seat.waiting &&
+          (state.settings.mode !== 'team' || seat.team === drawer?.team),
+      )
       .map((seat) => seat.id);
     turn.startedAt = ctx.now;
     turn.endsAt = ctx.now + drawTimeMs;
@@ -954,6 +1056,21 @@ class Machine {
       (isFirst ? SCORING.firstGuessBonus : 0);
     seat.score += points;
     turn.guessed = { ...turn.guessed, [seat.id]: points };
+    if (state.game) {
+      const elapsedMs = Math.max(0, ctx.now - turn.startedAt);
+      state.game.guessRecords = [
+        ...state.game.guessRecords,
+        {
+          playerId: seat.id,
+          nickname: seat.nickname,
+          avatar: seat.avatar,
+          team: seat.team,
+          joinedSeq: seat.joinedSeq,
+          elapsedMs,
+          turnIndex: state.game.turns.length,
+        },
+      ];
+    }
     this.sendTo(seat, { type: 'guess.feedback', kind: 'correct', text: turn.word });
     this.system('guessed', { name: seat.nickname });
     this.changed();

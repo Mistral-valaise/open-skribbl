@@ -9,6 +9,7 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Shuffle,
   SkipForward,
   Sparkles,
   UserMinus,
@@ -33,6 +34,7 @@ const SYSTEM_STYLE: Record<SystemMessageKey, { icon: LucideIcon; tone: string }>
   game_paused: { icon: Pause, tone: 'text-warning' },
   game_resumed: { icon: Play, tone: 'text-success' },
   returned_to_lobby: { icon: RotateCcw, tone: 'text-info' },
+  teams_shuffled: { icon: Shuffle, tone: 'text-info' },
 };
 
 interface ChatLineProps {

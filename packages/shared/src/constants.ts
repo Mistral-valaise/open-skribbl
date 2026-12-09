@@ -9,6 +9,44 @@ export const ROOM_CODE_LENGTH = 6;
 export const MAX_SPECTATORS = 8;
 export const MIN_PLAYERS_TO_START = 2;
 
+/** Spec 013 — game modes, teams, and one-click lobby presets. */
+export const GAME_MODES = ['classic', 'team'] as const;
+export const TEAMS = ['a', 'b'] as const;
+export const GAME_PRESETS = {
+  classic: {
+    mode: 'classic',
+    rounds: 3,
+    drawTime: 80,
+    wordChoices: 3,
+    hints: 2,
+    difficulty: 'mixed',
+  },
+  quick: {
+    mode: 'classic',
+    rounds: 2,
+    drawTime: 60,
+    wordChoices: 3,
+    hints: 2,
+    difficulty: 'mixed',
+  },
+  custom: {
+    mode: 'classic',
+    rounds: 3,
+    drawTime: 80,
+    wordChoices: 3,
+    hints: 2,
+    difficulty: 'mixed',
+  },
+  team: {
+    mode: 'team',
+    rounds: 3,
+    drawTime: 80,
+    wordChoices: 3,
+    hints: 2,
+    difficulty: 'mixed',
+  },
+} as const;
+
 /** Spec 002, 007 and 013 — phase, presence and pause timing, in milliseconds. */
 export const TIMING = {
   choosingMs: 15_000,

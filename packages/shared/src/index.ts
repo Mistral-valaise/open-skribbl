@@ -8,6 +8,7 @@ export * from './words/mask.js';
 export * from './words/normalize.js';
 export * from './words/select.js';
 export * from './game/state.js';
+export * from './game/awards.js';
 export * from './game/view.js';
 export * from './game/reduce.js';
 export * from './solo.js';

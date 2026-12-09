@@ -19,10 +19,16 @@ interface LobbyScreenProps {
 
 export function LobbyScreen({ view, onLeave }: LobbyScreenProps) {
   const isHost = view.hostId === view.you.id;
-  const connectedPlayers = view.participants.filter(
+  const connectedList = view.participants.filter(
     (entry) => entry.role === 'player' && entry.connected,
-  ).length;
-  const canStart = connectedPlayers >= MIN_PLAYERS_TO_START;
+  );
+  const connectedPlayers = connectedList.length;
+  const teamMode = view.settings.mode === 'team';
+  const bothTeamsReady =
+    !teamMode ||
+    (connectedList.some((entry) => entry.team === 'a') &&
+      connectedList.some((entry) => entry.team === 'b'));
+  const canStart = connectedPlayers >= MIN_PLAYERS_TO_START && bothTeamsReady;
   // Controls that need the server rest while the client is reconnecting (spec 011).
   const connected = useRoomStore((state) => state.status === 'joined');
 
@@ -46,7 +52,7 @@ export function LobbyScreen({ view, onLeave }: LobbyScreenProps) {
           />
           <PlayerGrid view={view} />
         </div>
-        <div className="flex flex-col gap-4 sm:gap-6">
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
           <SettingsPanel view={view} editable={isHost} />
           <Panel className="flex flex-col gap-3 p-4 sm:p-6">
             {isHost ? (
@@ -65,7 +71,9 @@ export function LobbyScreen({ view, onLeave }: LobbyScreenProps) {
                 </Button>
                 {canStart ? null : (
                   <p id="start-reason" className="text-center text-caption text-fg-secondary">
-                    {t('lobby.needPlayers', { min: MIN_PLAYERS_TO_START })}
+                    {connectedPlayers < MIN_PLAYERS_TO_START
+                      ? t('lobby.needPlayers', { min: MIN_PLAYERS_TO_START })
+                      : t('team.needBothTeams')}
                   </p>
                 )}
               </>

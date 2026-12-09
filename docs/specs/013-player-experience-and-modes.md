@@ -22,6 +22,8 @@ Running a live party game with real groups requires practical room moderation an
 - `WordMask` clearly communicates per-word letter counts for multi-word phrases without ever leaking unrevealed letters.
 - `InviteCard` renders a 100% locally generated SVG QR code (zero external network calls, never containing passwords or session tokens), an optional Web Share button when `navigator.share` is available, and an estimated game duration calculated from room settings.
 - `Gallery` provides lightbox inspection and stroke-by-stroke drawing replay using the shared `DrawingRenderer` while preserving local PNG export.
+- In the lobby, the host can choose between four game modes/presets (`Classic`, `Quick Game`, `Custom`, and `Team Battle`) built on one pure rules engine in `packages/shared`, save reusable local host presets and custom word packs in `localStorage`, and import/export custom word lists as `.txt` files locally.
+- In `Team Battle` (`mode: 'team'`), players are balanced across Team A and Team B (distinguished by design tokens, labels, and icons—never color alone), can switch teams or be shuffled by the host in the lobby, alternate drawer turns between teams, guess only for their own team's drawer, and see team totals, crowned team winners, and deterministic match awards on the scoreboard and results screen.
 
 ## Rules
 
@@ -51,6 +53,28 @@ Running a live party game with real groups requires practical room moderation an
 - **Local QR invite and duration estimate**: `InviteCard` encodes `<origin>/r/<CODE>` locally via a pure-TypeScript ISO 18004 QR matrix encoder (byte mode, ECC level M, versions 1–10) rendered as inline SVG with zero network calls, offers `navigator.share` when supported, and displays an estimated duration derived from rounds, draw time, and player count.
 - **Gallery replay lightbox**: Clicking or replaying a gallery item opens a focus-trapped lightbox using `DrawingRenderer` to animate strokes and fills chronologically with play/pause, restart, scrubber, and local PNG download.
 
+### Game modes, presets, local word packs, Team Battle and match awards
+
+- **Modes and presets**: `GAME_PRESETS` (`classic`, `quick`, `custom`, `team`) are defined once in `packages/shared/src/constants.ts`. `classic` preserves classic scoring and turn rotation unchanged; `quick` applies a short preset (`rounds: 2`, `drawTime: 60`, `wordChoices: 3`, `hints: 2`, `difficulty: 'mixed'`, `mode: 'classic'`) in one click; `custom` opens local reusable host presets and custom word pack tools; `team` enables Team Battle (`mode: 'team'`).
+- **Local host presets and word packs**: Hosts can save, apply, and delete named settings presets and custom word packs in browser `localStorage` (`kritzel.hostPresets`, `kritzel.wordPacks`) and import/export `.txt` word lists locally using `parseCustomWords` with zero server storage and zero external network calls.
+- **Team Battle roster and balancing**:
+  - Teams are `'a'` (Team A) and `'b'` (Team B), rendered with design-token accents (`info` + shield icon for Team A, `warning` + flame/star icon for Team B) plus text labels so color is never the sole indicator.
+  - Enabling `mode: 'team'` assigns seated players in balanced alternating join order (`a`, `b`, `a`, `b`, …). Joining players (including mid-game late joins) and spectators switching to `player` are automatically placed on the smaller team (`a` on tie).
+  - In the lobby while `mode === 'team'`, participants can switch teams (`player.team.set`; host may also move any lobby player) and the host can shuffle teams (`teams.shuffle`, Fisher-Yates using `ctx.random` into balanced halves).
+- **Team Battle turns and isolation**:
+  - Drawer order interleaves Team A and Team B players (`a1, b1, a2, b2, …`); when a round ends on Team A (odd player count), the next round starts with Team B to prevent back-to-back turns for the same team.
+  - Only connected, non-waiting players on the active drawer's team are included in `turn.guesserIds` and may guess or earn points for their team.
+  - Opposing team members and spectators observe the drawing: their guesses matching or close to the secret word are blocked (`message_blocked`), and `viewFor` strictly withholds `word` until `turnEnd`/`gameEnd`.
+  - Team Battle handles odd player counts, late joins, disconnects/reconnects, host migration, spectators, and rematches (`playAgain` / `returnToLobby` preserve lobby teams while clearing scores and stats) deterministically in `reduce`.
+- **Team totals, tie-breaking, and match awards**:
+  - `teamScores` sums all points earned by players on each team (including players who left after scoring).
+  - Winning team tie-breaker order: (1) highest `teamScores`, (2) lowest average correct guess time (`avgGuessMs`, finite beats `null`), (3) `'tie'`.
+  - Deterministic match awards computed in `packages/shared`:
+    - `fastest_guesser`: lowest single correct guess elapsed ms (tie-breaker: earliest turn, then chronological record order).
+    - `crowd_favorite`: drawer of the gallery favorite drawing with `likesUp > 0` (tie-breaker: earliest turn).
+    - `sharpshooter`: most correct guesses >= 1 (tie-breaker: lowest average guess time, then highest score, then lowest `joinedSeq`).
+- **Solo mode compatibility**: Solo mode (`/solo`) remains directly reachable from Home (`App.tsx`) and preserves all `009-solo-mode.md` behavior.
+
 ### Localization and compatibility
 
 - Every new visible label, banner, button, prompt, and error message goes through `t()` with keys in `en`, `de`, `es`, and `fr`.
@@ -73,7 +97,15 @@ Running a live party game with real groups requires practical room moderation an
 - **AC-013-13** `Gallery` supports stroke-by-stroke replay and lightbox inspection by reusing `DrawingRenderer` while preserving local PNG export.
 - **AC-013-14** Every new visible UI string exists in `en`, `de`, `es`, and `fr`.
 - **AC-013-15** Mobile touch Playwright test (`e2e/mobile-drawing.mobile.spec.ts`) verifies touch drawing and controls on the `mobile-chrome` project.
+- **AC-013-16** Game mode and presets (`classic`, `quick`, `custom`, `team`) share a single pure rules engine in `packages/shared`; `classic` rules and scoring remain unchanged; `quick` applies the documented short team-event preset (`2` rounds, `60s` draw time, `3` word choices) with one click.
+- **AC-013-17** `custom` mode supports local-only reusable host presets and saved custom word packs in `localStorage`, plus `.txt` import/export with no server persistence and no external network calls.
+- **AC-013-18** `team` mode (Team Battle) supports two named teams (`A` / `B`, using design tokens and icons, never color alone), automatic team balancing on join/shuffle, and optional lobby team switching (`player.team.set` / `teams.shuffle`).
+- **AC-013-19** In Team Battle, drawer rotation alternates between teams; only teammates of the active drawer can guess and score points for their team; opposing team members observe and cannot leak or guess the secret word (`viewFor` enforces strict isolation).
+- **AC-013-20** Team Battle handles odd player counts, late joins (auto-assigned to the smaller team), disconnects/reconnects, host migration, spectators, and rematches deterministically in the pure reducer.
+- **AC-013-21** Scoreboard and Results screen display team totals first with individual contributions underneath, crown the winning team (with deterministic tie behavior: highest total score, then fastest average correct guess time, then tie), and compute deterministic match awards (e.g., Fastest Guesser, Crowd Favorite, Sharpshooter) with documented tie-breakers.
+- **AC-013-22** Solo mode journey remains end-to-end reachable from Home (`App.tsx`) and passes all existing `009-solo-mode.md` tests.
+- **AC-013-23** Every new visible UI string exists in `en`, `de`, `es`, and `fr`, and `pnpm spec:coverage --strict` passes 100%.
 
 ## Out of scope
 
-- Team Battle mode, game presets, custom word pack import/export (scheduled for later specs/milestones).
+- More than two teams, tournaments, persistent server-side accounts/teams, and bots (spec 101).

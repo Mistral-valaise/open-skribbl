@@ -90,4 +90,66 @@ describe('op log (spec 003)', () => {
     expect(log.pointCount).toBe(6);
     expect(reduceOps([{ type: 'undo' }], log).pointCount).toBe(3);
   });
+
+  it('AC-014-11: stroke point batching avoids O(N^2) copying while keeping prior snapshots immutable', () => {
+    const start = applyOp(EMPTY_OP_LOG, {
+      type: 'stroke.start',
+      id: 'long',
+      tool: 'brush',
+      color: '#14151C',
+      size: 8,
+      x: 0,
+      y: 0,
+    });
+    expect(start.ok).toBe(true);
+    let log = start.ok ? start.log : EMPTY_OP_LOG;
+
+    const snapshots: { batch: number; log: typeof log }[] = [];
+    const totalBatches = 2_499; // 1 start point + 2,499 * 2 = 4,999 points
+    for (let batch = 1; batch <= totalBatches; batch += 1) {
+      const x1 = batch % 800;
+      const y1 = batch % 600;
+      const x2 = (batch + 1) % 800;
+      const y2 = (batch + 1) % 600;
+      const input = [x1, y1, x2, y2];
+      const next = applyOp(log, { type: 'stroke.points', id: 'long', points: input });
+      expect(next.ok).toBe(true);
+      if (next.ok) log = next.log;
+      // Mutating caller input array after applyOp must not mutate stored stroke points.
+      input[0] = 799;
+      if (batch === 10 || batch === 500) snapshots.push({ batch, log });
+    }
+
+    const ended = applyOp(log, { type: 'stroke.end', id: 'long' });
+    expect(ended.ok).toBe(true);
+    const finalLog = ended.ok ? ended.log : log;
+    expect(finalLog.pointCount).toBe(1 + totalBatches * 2);
+
+    const finished = finalLog.items[0]!;
+    expect(finished.kind).toBe('stroke');
+    if (finished.kind === 'stroke') {
+      expect(finished.done).toBe(true);
+      expect(finished.points).toHaveLength((1 + totalBatches * 2) * 2);
+      expect(finished.points.slice(0, 6)).toEqual([0, 0, 1, 1, 2, 2]);
+      expect(finished.points.slice(-4)).toEqual([
+        totalBatches % 800,
+        totalBatches % 600,
+        (totalBatches + 1) % 800,
+        (totalBatches + 1) % 600,
+      ]);
+    }
+
+    // Prior snapshots remain pure, immutable, and JSON-serializable.
+    for (const snap of snapshots) {
+      const item = snap.log.items[0]!;
+      expect(item.kind).toBe('stroke');
+      if (item.kind === 'stroke') {
+        expect(item.done).toBe(false);
+        expect(item.points).toHaveLength((1 + snap.batch * 2) * 2);
+        const roundTrip = JSON.parse(JSON.stringify(item)) as { points: number[] };
+        expect(roundTrip.points).toHaveLength((1 + snap.batch * 2) * 2);
+        expect(roundTrip.points.slice(0, 6)).toEqual([0, 0, 1, 1, 2, 2]);
+      }
+    }
+  });
 });

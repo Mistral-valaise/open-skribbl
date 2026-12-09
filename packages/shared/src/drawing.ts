@@ -81,7 +81,55 @@ export const EMPTY_OP_LOG: OpLog = { items: [], redo: [], pointCount: 0 };
 export type ApplyOpResult =
   { ok: true; log: OpLog } | { ok: false; code: 'drawing_limit' | 'invalid_op' };
 
-const pointsOf = (item: DrawItem) => (item.kind === 'stroke' ? item.points.length / 2 : 0);
+interface ChunkNode {
+  readonly chunk: readonly number[];
+  readonly prev: ChunkNode | null;
+  readonly length: number;
+}
+
+/** Persistent chunk chains for open strokes, avoiding O(N^2) copying on point batches (spec 014). */
+const openChunks = new WeakMap<StrokeItem, ChunkNode>();
+
+function flattenChunks(tail: ChunkNode): number[] {
+  const parts: (readonly number[])[] = [];
+  for (let node: ChunkNode | null = tail; node !== null; node = node.prev) {
+    parts.push(node.chunk);
+  }
+  const result = new Array<number>(tail.length);
+  let offset = 0;
+  for (let index = parts.length - 1; index >= 0; index -= 1) {
+    const part = parts[index]!;
+    for (let i = 0; i < part.length; i += 1) {
+      result[offset++] = part[i]!;
+    }
+  }
+  return result;
+}
+
+function makeOpenStroke(
+  base: Pick<StrokeItem, 'kind' | 'id' | 'tool' | 'color' | 'size'>,
+  tail: ChunkNode,
+): StrokeItem {
+  let materialized: number[] | null = null;
+  const stroke: StrokeItem = {
+    kind: base.kind,
+    id: base.id,
+    tool: base.tool,
+    color: base.color,
+    size: base.size,
+    done: false,
+    get points(): readonly number[] {
+      if (materialized === null) materialized = flattenChunks(tail);
+      return materialized;
+    },
+  };
+  openChunks.set(stroke, tail);
+  return stroke;
+}
+
+const strokeCoordLength = (item: StrokeItem) => openChunks.get(item)?.length ?? item.points.length;
+
+const pointsOf = (item: DrawItem) => (item.kind === 'stroke' ? strokeCoordLength(item) / 2 : 0);
 
 function openStroke(log: OpLog): StrokeItem | null {
   const last = log.items[log.items.length - 1];
@@ -92,7 +140,19 @@ function openStroke(log: OpLog): StrokeItem | null {
 export function finishOpenStroke(log: OpLog): OpLog {
   const open = openStroke(log);
   if (!open) return log;
-  return { ...log, items: [...log.items.slice(0, -1), { ...open, done: true }] };
+  const tail = openChunks.get(open);
+  const finished: StrokeItem = {
+    kind: 'stroke',
+    id: open.id,
+    tool: open.tool,
+    color: open.color,
+    size: open.size,
+    points: tail ? flattenChunks(tail) : open.points,
+    done: true,
+  };
+  const items = log.items.slice();
+  items[items.length - 1] = finished;
+  return { ...log, items };
 }
 
 function addItem(log: OpLog, item: DrawItem): ApplyOpResult {
@@ -106,31 +166,48 @@ function addItem(log: OpLog, item: DrawItem): ApplyOpResult {
 export function applyOp(log: OpLog, op: DrawOp): ApplyOpResult {
   switch (op.type) {
     case 'stroke.start':
-      return addItem(log, {
-        kind: 'stroke',
-        id: op.id,
-        tool: op.tool,
-        color: op.color,
-        size: op.size,
-        points: [op.x, op.y],
-        done: false,
-      });
+      return addItem(
+        log,
+        makeOpenStroke(
+          {
+            kind: 'stroke',
+            id: op.id,
+            tool: op.tool,
+            color: op.color,
+            size: op.size,
+          },
+          { chunk: [op.x, op.y], prev: null, length: 2 },
+        ),
+      );
     case 'stroke.points': {
       const open = openStroke(log);
       if (!open || open.id !== op.id) return { ok: false, code: 'invalid_op' };
       const added = op.points.length / 2;
-      if (open.points.length / 2 + added > DRAW_LIMITS.pointsPerStroke) {
+      const currentCoords = strokeCoordLength(open);
+      if (currentCoords / 2 + added > DRAW_LIMITS.pointsPerStroke) {
         return { ok: false, code: 'drawing_limit' };
       }
       if (log.pointCount + added > DRAW_LIMITS.pointsPerTurn) {
         return { ok: false, code: 'drawing_limit' };
       }
-      const stroke = { ...open, points: [...open.points, ...op.points] };
+      const prevTail: ChunkNode = openChunks.get(open) ?? {
+        chunk: open.points,
+        prev: null,
+        length: open.points.length,
+      };
+      const nextTail: ChunkNode = {
+        chunk: op.points.slice(),
+        prev: prevTail,
+        length: prevTail.length + op.points.length,
+      };
+      const stroke = makeOpenStroke(open, nextTail);
+      const items = log.items.slice();
+      items[items.length - 1] = stroke;
       return {
         ok: true,
         log: {
           ...log,
-          items: [...log.items.slice(0, -1), stroke],
+          items,
           pointCount: log.pointCount + added,
         },
       };

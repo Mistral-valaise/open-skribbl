@@ -4,6 +4,7 @@ import {
   MAX_FRAME_BYTES,
   PROTOCOL_VERSION,
   RATE_LIMITS,
+  WS_LIMITS,
   type ClientMessage,
   type ErrorCode,
   type JoinMessage,
@@ -31,6 +32,12 @@ export interface GatewayOptions {
   telemetry?: Telemetry;
   /** Accept a W3C `traceparent` on join (spec 015, "Browser measurements"). */
   acceptTraceparent?: boolean;
+  /** Milliseconds an unjoined socket has to send `join` before closing (spec 014). */
+  preJoinTimeoutMs?: number;
+  /** Milliseconds between server ping frames (spec 014). */
+  heartbeatIntervalMs?: number;
+  /** Outbound buffered bytes ceiling before terminating a slow client (spec 014). */
+  maxBufferedBytes?: number;
 }
 
 /** What handling one inbound frame came to. */
@@ -42,7 +49,7 @@ interface Handled {
 
 /**
  * One WebSocket connection: parses, validates and rate-limits inbound
- * messages and turns them into room events (docs/ARCHITECTURE.md §4).
+ * messages and turns them into room events (docs/ARCHITECTURE.md §4, spec 014).
  */
 export function handleConnection(
   socket: WebSocket,
@@ -52,23 +59,102 @@ export function handleConnection(
   options: GatewayOptions = {},
 ): void {
   const telemetry = options.telemetry ?? noopTelemetry;
+  const preJoinTimeoutMs = options.preJoinTimeoutMs ?? WS_LIMITS.preJoinTimeoutMs;
+  const heartbeatIntervalMs = options.heartbeatIntervalMs ?? WS_LIMITS.heartbeatIntervalMs;
+  const maxBufferedBytes = options.maxBufferedBytes ?? WS_LIMITS.maxBufferedBytes;
+
   const connId = randomUUID();
-  const drawBucket = new TokenBucket(
-    RATE_LIMITS.draw.burst,
-    RATE_LIMITS.draw.perSecond,
-    clock.now(),
-  );
-  const chatBucket = new TokenBucket(
-    RATE_LIMITS.chat.burst,
-    RATE_LIMITS.chat.perSecond,
-    clock.now(),
-  );
+  const startedClock = clock.now();
+  const buckets = {
+    draw: new TokenBucket(RATE_LIMITS.draw.burst, RATE_LIMITS.draw.perSecond, startedClock),
+    chat: new TokenBucket(RATE_LIMITS.chat.burst, RATE_LIMITS.chat.perSecond, startedClock),
+    gallery: new TokenBucket(
+      RATE_LIMITS.gallery.burst,
+      RATE_LIMITS.gallery.perSecond,
+      startedClock,
+    ),
+    settings: new TokenBucket(
+      RATE_LIMITS.settings.burst,
+      RATE_LIMITS.settings.perSecond,
+      startedClock,
+    ),
+    like: new TokenBucket(RATE_LIMITS.like.burst, RATE_LIMITS.like.perSecond, startedClock),
+    reaction: new TokenBucket(
+      RATE_LIMITS.reaction.burst,
+      RATE_LIMITS.reaction.perSecond,
+      startedClock,
+    ),
+    control: new TokenBucket(
+      RATE_LIMITS.control.burst,
+      RATE_LIMITS.control.perSecond,
+      startedClock,
+    ),
+  };
   const drops = new WindowCounter(RATE_LIMITS.dropWindowMs);
   let room: Room | undefined;
   let drawOps = 0;
+  let closed = false;
+
+  let cancelPreJoin: (() => void) | null = null;
+  let cancelHeartbeat: (() => void) | null = null;
+  let alive = true;
+
+  const clearPreJoin = () => {
+    cancelPreJoin?.();
+    cancelPreJoin = null;
+  };
+  const clearHeartbeat = () => {
+    cancelHeartbeat?.();
+    cancelHeartbeat = null;
+  };
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    clearPreJoin();
+    clearHeartbeat();
+    room?.detach(connId);
+  };
+
+  // Pre-join handshake deadline (AC-014-04): close sockets that connect and never join.
+  cancelPreJoin = clock.setTimer(startedClock + preJoinTimeoutMs, () => {
+    cancelPreJoin = null;
+    if (!room && !closed && socket.readyState === socket.OPEN) {
+      log('debug', 'pre-join timeout');
+      socket.close(1008, 'join timeout');
+    }
+  });
+
+  // Server-initiated ping/pong keepalive (AC-014-05): reap half-open/unresponsive sockets.
+  const armHeartbeat = () => {
+    clearHeartbeat();
+    if (closed) return;
+    cancelHeartbeat = clock.setTimer(clock.now() + heartbeatIntervalMs, () => {
+      cancelHeartbeat = null;
+      if (closed || socket.readyState !== socket.OPEN) return;
+      if (!alive) {
+        log('debug', 'heartbeat timeout', { room: room?.code });
+        socket.terminate();
+        return;
+      }
+      alive = false;
+      socket.ping();
+      armHeartbeat();
+    });
+  };
+  socket.on('pong', () => {
+    alive = true;
+  });
+  armHeartbeat();
 
   const send = (message: ServerMessage) => {
-    if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
+    if (socket.readyState !== socket.OPEN) return;
+    // Slow-client backpressure protection (AC-014-06).
+    if (socket.bufferedAmount > maxBufferedBytes) {
+      log('warn', 'slow client evicted', { room: room?.code });
+      socket.terminate();
+      return;
+    }
+    socket.send(JSON.stringify(message));
   };
   const drop = (code: ErrorCode): Handled => {
     log('debug', 'message rejected', { code, room: room?.code });
@@ -104,6 +190,7 @@ export function handleConnection(
       }
       const target = registry.get(message.roomCode);
       if (!target) return refuse('room_not_found', message, startedAt);
+      clearPreJoin();
       room = target;
       room.attach({ id: connId, send, close: () => socket.close(1000) });
       log('info', 'participant connecting', { room: room.code, seats: room.state.seats.length });
@@ -128,12 +215,9 @@ export function handleConnection(
     const participantId = room?.participantOf(connId);
     if (!room || !participantId) return drop('bad_request');
 
-    if (message.type === 'draw.op' && !drawBucket.take(clock.now())) {
-      telemetry.count('rateLimitHits', { 'kritzel.scope': 'draw' });
-      return drop('rate_limited');
-    }
-    if (message.type === 'chat.send' && !chatBucket.take(clock.now())) {
-      telemetry.count('rateLimitHits', { 'kritzel.scope': 'chat' });
+    const scope = rateLimitScope(message.type);
+    if (scope !== null && !buckets[scope].take(clock.now())) {
+      telemetry.count('rateLimitHits', { 'kritzel.scope': scope });
       return drop('rate_limited');
     }
 
@@ -199,8 +283,37 @@ export function handleConnection(
     }
   });
 
-  socket.on('close', () => room?.detach(connId));
-  socket.on('error', () => socket.terminate());
+  socket.on('close', cleanup);
+  socket.on('error', () => {
+    cleanup();
+    socket.terminate();
+  });
+}
+
+type RateScope = 'draw' | 'chat' | 'gallery' | 'settings' | 'like' | 'reaction' | 'control';
+
+function rateLimitScope(type: Exclude<ClientMessage, { type: 'join' }>['type']): RateScope | null {
+  switch (type) {
+    case 'leave':
+      return null;
+    case 'draw.op':
+      return 'draw';
+    case 'chat.send':
+      return 'chat';
+    case 'gallery.get':
+      return 'gallery';
+    case 'settings.update':
+      return 'settings';
+    case 'like.set':
+      return 'like';
+    case 'reaction.send':
+      return 'reaction';
+    case 'game.start':
+    case 'game.playAgain':
+    case 'player.kick':
+    case 'word.choose':
+      return 'control';
+  }
 }
 
 function toEvent(

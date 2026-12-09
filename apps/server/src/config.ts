@@ -1,12 +1,22 @@
 import { isIP } from 'node:net';
+import { WS_LIMITS } from '@kritzel/shared';
 
-/** Environment configuration (specs 012 and 015). Every variable is optional. */
+/** Environment configuration (specs 012, 014 and 015). Every variable is optional. */
 export interface Config {
   port: number;
   host: string;
   maxRooms: number;
   /** `true` believes every forwarded address; a list only those sent by these proxies. */
   trustProxy: ProxyTrust;
+  /** Explicit WebSocket Origin allowlist; empty means same-origin against the effective request host. */
+  allowedOrigins: string[];
+  /** Whether `/ws` upgrades without an Origin header are accepted. */
+  allowAbsentOrigin: boolean;
+  maxWsConnections: number;
+  maxWsConnectionsPerIp: number;
+  preJoinTimeoutMs: number;
+  heartbeatIntervalMs: number;
+  maxBufferedBytes: number;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
   /** Null when telemetry is off, which is the default (spec 015). */
   telemetry: TelemetrySettings | null;
@@ -146,13 +156,79 @@ function loadTelemetry(env: NodeJS.ProcessEnv): TelemetrySettings | null {
   };
 }
 
+function allowedOrigins(env: NodeJS.ProcessEnv): string[] {
+  const raw = (env.ALLOWED_ORIGINS ?? '').trim();
+  if (raw === '') return [];
+  const entries = raw.split(',').map((entry) => entry.trim());
+  const normalized: string[] = [];
+  for (const entry of entries) {
+    let parsed: URL;
+    try {
+      parsed = new URL(entry);
+    } catch {
+      throw new ConfigError(
+        `ALLOWED_ORIGINS must be a comma-separated list of http(s) origins such as https://kritzel.example.com, got "${raw}"`,
+      );
+    }
+    const isHttp = parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    const hasExtra =
+      parsed.pathname !== '/' ||
+      parsed.search !== '' ||
+      parsed.hash !== '' ||
+      parsed.username !== '' ||
+      parsed.password !== '' ||
+      entry.endsWith('/');
+    if (!isHttp || hasExtra) {
+      throw new ConfigError(
+        `ALLOWED_ORIGINS must contain bare http(s) origins without path, query or credentials, got "${entry}"`,
+      );
+    }
+    normalized.push(parsed.origin);
+  }
+  return normalized;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const telemetry = loadTelemetry(env);
+  const origins = allowedOrigins(env);
+  const defaultAbsent = origins.length === 0 ? 'true' : 'false';
   return {
     port: integer(env, 'PORT', 3000, 0, 65535),
     host: env.HOST || '0.0.0.0',
     maxRooms: integer(env, 'MAX_ROOMS', 500, 1, 100_000),
     trustProxy: proxyTrust(env),
+    allowedOrigins: origins,
+    allowAbsentOrigin:
+      oneOf(env, 'ALLOW_ABSENT_ORIGIN', defaultAbsent, ['true', 'false']) === 'true',
+    maxWsConnections: integer(env, 'MAX_WS_CONNECTIONS', WS_LIMITS.maxConnections, 1, 100_000),
+    maxWsConnectionsPerIp: integer(
+      env,
+      'MAX_WS_CONNECTIONS_PER_IP',
+      WS_LIMITS.maxConnectionsPerIp,
+      1,
+      10_000,
+    ),
+    preJoinTimeoutMs: integer(
+      env,
+      'PRE_JOIN_TIMEOUT_MS',
+      WS_LIMITS.preJoinTimeoutMs,
+      1_000,
+      120_000,
+    ),
+    heartbeatIntervalMs: integer(
+      env,
+      'HEARTBEAT_INTERVAL_MS',
+      WS_LIMITS.heartbeatIntervalMs,
+      1_000,
+      300_000,
+    ),
+    maxBufferedBytes: integer(
+      env,
+      'MAX_BUFFERED_BYTES',
+      WS_LIMITS.maxBufferedBytes,
+      4_096,
+      64 * 1024 * 1024,
+    ),
     logLevel: oneOf(env, 'LOG_LEVEL', 'info', ['debug', 'info', 'warn', 'error']),
     telemetry,
     rum: oneOf(env, 'RUM_ENABLED', 'false', ['true', 'false']) === 'true' && telemetry !== null,

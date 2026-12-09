@@ -34,6 +34,13 @@ const log = createLogger(config.logLevel, telemetry);
 const { server } = await createApp({
   maxRooms: config.maxRooms,
   trustProxy: config.trustProxy,
+  allowedOrigins: config.allowedOrigins,
+  allowAbsentOrigin: config.allowAbsentOrigin,
+  maxWsConnections: config.maxWsConnections,
+  maxWsConnectionsPerIp: config.maxWsConnectionsPerIp,
+  preJoinTimeoutMs: config.preJoinTimeoutMs,
+  heartbeatIntervalMs: config.heartbeatIntervalMs,
+  maxBufferedBytes: config.maxBufferedBytes,
   log,
   telemetry,
   rum: config.rum,

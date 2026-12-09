@@ -1,6 +1,6 @@
 import type { AddressInfo } from 'node:net';
 import { PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '@kritzel/shared';
-import WebSocket from 'ws';
+import WebSocket, { type ClientOptions } from 'ws';
 import { createApp, type App, type AppOptions } from '../app.js';
 import { ManualClock } from './manualClock.js';
 
@@ -9,8 +9,9 @@ export interface TestServer {
   app: App;
   clock: ManualClock;
   url: string;
+  wsUrl: string;
   createRoom(): Promise<string>;
-  connect(): Promise<TestClient>;
+  connect(wsOptions?: ClientOptions): Promise<TestClient>;
   close(): Promise<void>;
 }
 
@@ -27,18 +28,20 @@ export async function startTestServer(options: AppOptions = {}): Promise<TestSer
   await app.server.listen({ port: 0, host: '127.0.0.1' });
   const { port } = app.server.server.address() as AddressInfo;
   const url = `http://127.0.0.1:${port}`;
+  const wsUrl = `ws://127.0.0.1:${port}/ws`;
   const clients: TestClient[] = [];
 
   return {
     app,
     clock,
     url,
+    wsUrl,
     async createRoom() {
       const response = await fetch(`${url}/api/rooms`, { method: 'POST' });
       return ((await response.json()) as { code: string }).code;
     },
-    async connect() {
-      const client = await TestClient.open(`ws://127.0.0.1:${port}/ws`);
+    async connect(wsOptions?: ClientOptions) {
+      const client = await TestClient.open(wsUrl, wsOptions);
       clients.push(client);
       return client;
     },
@@ -54,6 +57,8 @@ type Joined = Extract<ServerMessage, { type: 'joined' }>;
 export class TestClient {
   readonly messages: ServerMessage[] = [];
   closed = false;
+  closeCode: number | undefined;
+  pingsReceived = 0;
   private waiters: (() => void)[] = [];
 
   private constructor(private readonly socket: WebSocket) {
@@ -61,15 +66,20 @@ export class TestClient {
       this.messages.push(JSON.parse(String(data)) as ServerMessage);
       this.notify();
     });
-    socket.on('close', () => {
+    socket.on('ping', () => {
+      this.pingsReceived += 1;
+      this.notify();
+    });
+    socket.on('close', (code) => {
       this.closed = true;
+      this.closeCode = code;
       this.notify();
     });
   }
 
-  static open(url: string): Promise<TestClient> {
+  static open(url: string, options?: ClientOptions): Promise<TestClient> {
     return new Promise((resolve, reject) => {
-      const socket = new WebSocket(url);
+      const socket = new WebSocket(url, options);
       socket.once('open', () => resolve(new TestClient(socket)));
       socket.once('error', reject);
     });

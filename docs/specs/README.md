@@ -18,6 +18,7 @@ Specs are the source of truth for behaviour. Code implements a spec; a test prov
 | 010 | [Identity and avatars](010-identity-and-avatars.md)                 | M2        |
 | 011 | [App shell](011-app-shell.md)                                       | M4        |
 | 012 | [Deployment and operations](012-deployment-and-operations.md)       | M4        |
+| 014 | [Security and resilience](014-security-and-resilience.md)           | M8        |
 | 015 | [Observability](015-observability.md)                               | M6        |
 | 016 | [Kubernetes and OpenShift deployment](016-kubernetes-deployment.md) | M6        |
 | 017 | [Release and supply chain](017-release-and-supply-chain.md)         | M7        |

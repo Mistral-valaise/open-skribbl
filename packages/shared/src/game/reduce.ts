@@ -1,6 +1,7 @@
 import {
   CHAT_MAX_LENGTH,
   CUSTOM_WORDS_ONLY_MIN,
+  GALLERY_LIMITS,
   MAX_SPECTATORS,
   MIN_PLAYERS_TO_START,
   REACTION_COOLDOWN_MS,
@@ -8,7 +9,7 @@ import {
   SCORING,
   TIMING,
 } from '../constants.js';
-import { applyOp, EMPTY_OP_LOG, finishOpenStroke, type DrawOp } from '../drawing.js';
+import { applyOp, EMPTY_OP_LOG, finishOpenStroke, type DrawItem, type DrawOp } from '../drawing.js';
 import { cleanNickname, isValidAvatar, uniqueNickname } from '../identity.js';
 import {
   settingsSchema,
@@ -31,6 +32,7 @@ import {
   connectedPlayers,
   isConnected,
   isPlayer,
+  type CompletedTurn,
   type RoomState,
   type Seat,
 } from './state.js';
@@ -372,7 +374,12 @@ class Machine {
     if (state.hostId !== host.id || !target || target.id === host.id) {
       return this.error(host, 'not_allowed');
     }
-    state.bannedClientIds.push(target.clientId);
+    if (!state.bannedClientIds.includes(target.clientId)) {
+      state.bannedClientIds.push(target.clientId);
+      if (state.bannedClientIds.length > GALLERY_LIMITS.maxBannedClientIds) {
+        state.bannedClientIds = state.bannedClientIds.slice(-GALLERY_LIMITS.maxBannedClientIds);
+      }
+    }
     if (target.connId) {
       this.send([target.connId], { type: 'kicked' });
       this.fx.push({ type: 'close', connId: target.connId });
@@ -599,7 +606,7 @@ class Machine {
       if (reason !== 'drawer_left' || turn.opLog.items.length > 0) {
         const likes = likeTotals(turn);
         turn.completedIndex = game.turns.length;
-        game.turns = [
+        game.turns = enforceGalleryBudget([
           ...game.turns,
           {
             round: game.round,
@@ -613,7 +620,7 @@ class Machine {
             likesUp: likes.up,
             likesDown: likes.down,
           },
-        ];
+        ]);
       }
       this.system('turn_ended', { word: turn.word });
     } else if (reason === 'drawer_left') {
@@ -792,4 +799,42 @@ class Machine {
       text,
     });
   }
+}
+
+function itemPoints(items: readonly DrawItem[]): number {
+  let total = 0;
+  for (const item of items) {
+    if (item.kind === 'stroke') total += item.points.length / 2;
+  }
+  return total;
+}
+
+/**
+ * Enforces `GALLERY_LIMITS` (spec 014): when retained turns or total stroke
+ * points exceed the per-room budget, clears drawing `items` on the oldest turns
+ * while keeping turn metadata, indices and scores intact.
+ */
+export function enforceGalleryBudget(
+  turns: readonly CompletedTurn[],
+  limits: Pick<typeof GALLERY_LIMITS, 'maxPointsPerRoom' | 'maxStoredTurns'> = GALLERY_LIMITS,
+): CompletedTurn[] {
+  const counts = turns.map((turn) => itemPoints(turn.items));
+  let totalPoints = counts.reduce((sum, count) => sum + count, 0);
+  let storedTurns = turns.reduce((sum, turn) => sum + (turn.items.length > 0 ? 1 : 0), 0);
+
+  if (totalPoints <= limits.maxPointsPerRoom && storedTurns <= limits.maxStoredTurns) {
+    return [...turns];
+  }
+
+  return turns.map((turn, index) => {
+    if (
+      turn.items.length > 0 &&
+      (storedTurns > limits.maxStoredTurns || totalPoints > limits.maxPointsPerRoom)
+    ) {
+      totalPoints -= counts[index]!;
+      storedTurns -= 1;
+      return { ...turn, items: [] };
+    }
+    return turn;
+  });
 }

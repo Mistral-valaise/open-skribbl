@@ -57,15 +57,47 @@ export const CUSTOM_WORDS_ONLY_MIN = 10;
 export const NICKNAME_MAX_LENGTH = 16;
 export const AVATAR_PARTS = { body: 12, eyes: 8, mouth: 8, accessory: 8 } as const;
 
-/** Architecture §4 — transport limits. */
+/** Architecture §4 and spec 014 — transport limits. */
 /** Large enough for a settings update carrying 500 custom words. */
 export const MAX_FRAME_BYTES = 32 * 1024;
 export const RATE_LIMITS = {
   draw: { burst: 90, perSecond: 90 },
   chat: { burst: 5, perSecond: 1 },
+  gallery: { burst: 10, perSecond: 2 },
+  settings: { burst: 10, perSecond: 2 },
+  like: { burst: 5, perSecond: 1 },
+  reaction: { burst: 5, perSecond: 1 },
+  control: { burst: 10, perSecond: 2 },
   /** Dropped messages within `windowMs` that close the connection. */
   dropsToClose: 50,
   dropWindowMs: 10_000,
+} as const;
+
+/** Spec 014 — HTTP rate-limiting and bucket-table bounds. */
+export const HTTP_RATE_LIMITS = {
+  roomCreatePerMinute: 10,
+  roomLookupPerMinute: 30,
+  maxBuckets: 10_000,
+  bucketTtlMs: 10 * 60_000,
+} as const;
+
+/** Spec 014 — WebSocket connection, lifecycle and backpressure defaults. */
+export const WS_LIMITS = {
+  maxConnections: 2_000,
+  maxConnectionsPerIp: 32,
+  preJoinTimeoutMs: 10_000,
+  heartbeatIntervalMs: 30_000,
+  maxBufferedBytes: 1024 * 1024,
+} as const;
+
+/** Spec 014 — per-room memory budgets enforced in the pure reducer. */
+export const GALLERY_LIMITS = {
+  /** Maximum total stroke points retained across completed gallery turns in one room. */
+  maxPointsPerRoom: 500_000,
+  /** Maximum completed turns whose drawing items are retained in full. */
+  maxStoredTurns: 60,
+  /** Maximum kicked client ids remembered per room (FIFO eviction). */
+  maxBannedClientIds: 256,
 } as const;
 
 /** Spec 008 — reactions. */

@@ -75,12 +75,13 @@ const system = (key: 'joined' | 'guessed' | 'left', name: string): ServerMessage
 });
 
 describe('soundEventsFor', () => {
-  it('AC-011-04: each of the seven sound events has its trigger', () => {
+  it('AC-011-04, AC-013-10: each of the eight sound events has its trigger', () => {
     const triggered = [
       ...soundsOf([state('lobby'), system('joined', 'Mara')]),
       ...soundsOf([state('turnEnd'), state('choosing', { drawerId: 'p2' })]),
       ...soundsOf([state('drawing'), { type: 'guess.feedback', kind: 'correct', text: 'house' }]),
       ...soundsOf([state('drawing'), system('guessed', 'Mara')]),
+      ...soundsOf([state('drawing'), { type: 'guess.feedback', kind: 'close', text: 'hose' }]),
       ...(isTickSecond('drawing', 10) ? ['tick'] : []),
       ...soundsOf([state('drawing'), state('turnEnd')]),
       ...soundsOf([state('turnEnd'), state('gameEnd')]),
@@ -100,12 +101,12 @@ describe('soundEventsFor', () => {
     ).toEqual([]);
   });
 
-  it('AC-011-04: the own correct guess sounds once, not also as another player’s', () => {
+  it('AC-011-04, AC-013-10: own correct guess sounds once and close guesses trigger closeGuess', () => {
     expect(soundsOf([state('drawing'), system('guessed', 'Noa')])).toEqual([]);
     expect(soundsOf([state('drawing'), system('guessed', 'Mara')])).toEqual(['correctOther']);
     expect(
       soundsOf([state('drawing'), { type: 'guess.feedback', kind: 'close', text: 'hose' }]),
-    ).toEqual([]);
+    ).toEqual(['closeGuess']);
   });
 
   it('AC-011-04: nothing sounds for a snapshot without a change of phase, or on (re)joining', () => {

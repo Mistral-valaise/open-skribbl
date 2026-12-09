@@ -349,4 +349,37 @@ export const es: Messages = {
   'system.returned_to_lobby': 'El anfitrión ha vuelto a la sala de espera',
 
   'turnEnd.reason.host_skipped': 'Turno saltado por el anfitrión',
+
+  'a11y.skipToMain': 'Saltar al contenido principal',
+  'sound.volume': 'Volumen del sonido',
+
+  'shortcuts.open': 'Atajos de teclado (?)',
+  'shortcuts.title': 'Atajos de teclado',
+  'shortcuts.close': 'Cerrar atajos',
+  'shortcuts.brush': 'Pincel',
+  'shortcuts.eraser': 'Borrador',
+  'shortcuts.fill': 'Relleno',
+  'shortcuts.sizes': 'Tamaños de pincel',
+  'shortcuts.straightLine': 'Dibujar línea recta',
+  'shortcuts.undo': 'Deshacer',
+  'shortcuts.redo': 'Rehacer',
+  'shortcuts.exitFocus': 'Salir del modo enfoque / cerrar diálogo',
+  'shortcuts.help': 'Mostrar u ocultar atajos',
+
+  'canvas.enterFocus': 'Ampliar lienzo',
+  'canvas.exitFocus': 'Salir del lienzo ampliado',
+
+  'lobby.qrLabel': 'Código QR para unirte a la sala {code}',
+  'lobby.shareLink': 'Compartir',
+  'lobby.shareText': 'Únete a mi sala de Kritzel {code}',
+  'lobby.estimatedDuration': 'Duración estimada: ~{minutes} min',
+
+  'results.inspectLabel': 'Ver y reproducir «{word}»',
+  'results.replay': 'Reproducir',
+  'results.replayLabel': 'Reproducir «{word}»',
+  'results.replayPlay': 'Reproducir',
+  'results.replayPause': 'Pausar',
+  'results.replayRestart': 'Reiniciar reproducción',
+  'results.replayProgress': 'Progreso de reproducción',
+  'results.closeLightbox': 'Cerrar vista previa',
 };

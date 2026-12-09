@@ -16,7 +16,7 @@ export function soundEventsFor(
 ): SoundEvent[] {
   switch (message.type) {
     case 'guess.feedback':
-      return message.kind === 'correct' ? ['correctSelf'] : [];
+      return message.kind === 'correct' ? ['correctSelf'] : ['closeGuess'];
     case 'chat.message': {
       if (message.kind !== 'system') return [];
       if (message.key === 'joined') return ['join'];

@@ -1,8 +1,10 @@
 import type { RoomView } from '@kritzel/shared';
 import { Lock, LockOpen, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { t } from '../../i18n/index.js';
 import { send } from '../../store/session.js';
 import { Button } from '../../ui/Button.js';
+import { cx } from '../../ui/cx.js';
 import { useVisibleViewport } from '../../ui/useVisibleViewport.js';
 import { Chat } from './Chat.js';
 import { Scoreboard } from './Scoreboard.js';
@@ -85,6 +87,21 @@ function HostControlsBar({ view }: { view: RoomView }) {
 export function GameScreen({ view, onLeave }: GameScreenProps) {
   useTurnCues(view);
   const viewport = useVisibleViewport();
+  const [focusMode, setFocusMode] = useState(false);
+
+  // Escape exits distraction-free focus canvas mode (spec 013, AC-013-09).
+  useEffect(() => {
+    if (!focusMode) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setFocusMode(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [focusMode]);
+
   const me = view.participants.find((entry) => entry.id === view.you.id);
   // What this participant is in the current turn, for styling hooks and tests.
   const presence =
@@ -101,21 +118,44 @@ export function GameScreen({ view, onLeave }: GameScreenProps) {
       data-testid="game"
       data-phase={view.phase}
       data-paused={view.paused ? 'true' : 'false'}
+      data-focus-mode={focusMode ? 'true' : 'false'}
       data-presence={presence}
       data-viewport={viewport.typing ? 'typing' : 'full'}
       style={viewport.style}
       className="play-screen flex flex-col overflow-y-auto xl:overflow-hidden"
     >
       <TopBar view={view} onLeave={onLeave} compact={viewport.typing} />
-      {isHost ? <HostControlsBar view={view} /> : null}
-      <main className="flex min-h-0 flex-1 flex-col gap-2 pb-2 typing:gap-1 typing:pb-1 sm:grid sm:grid-cols-2 sm:grid-rows-[auto_minmax(13rem,1fr)] sm:gap-4 sm:p-4 xl:grid-cols-[15rem_minmax(0,1fr)_20rem] xl:grid-rows-[minmax(0,1fr)]">
+      {isHost && !focusMode ? <HostControlsBar view={view} /> : null}
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className={cx(
+          'flex min-h-0 flex-1 flex-col gap-2 pb-2 typing:gap-1 typing:pb-1',
+          focusMode
+            ? 'items-center justify-center sm:p-4'
+            : 'sm:grid sm:grid-cols-2 sm:grid-rows-[auto_minmax(13rem,1fr)] sm:gap-4 sm:p-4 xl:grid-cols-[15rem_minmax(0,1fr)_20rem] xl:grid-rows-[minmax(0,1fr)]',
+        )}
+      >
         <h1 className="sr-only">{t('app.name')}</h1>
-        <Stage view={view} className="sm:col-span-2 xl:col-span-1 xl:col-start-2 xl:row-start-1" />
-        <Scoreboard view={view} className="typing:hidden xl:col-start-1 xl:row-start-1" />
-        <Chat
+        <Stage
           view={view}
-          className="mx-2 min-h-44 flex-1 typing:mx-1 typing:min-h-0 typing:flex-none sm:mx-0 sm:min-h-0 xl:col-start-3 xl:row-start-1"
+          focusMode={focusMode}
+          onToggleFocusMode={() => setFocusMode((current) => !current)}
+          className={
+            focusMode
+              ? 'w-full max-w-5xl'
+              : 'sm:col-span-2 xl:col-span-1 xl:col-start-2 xl:row-start-1'
+          }
         />
+        {focusMode ? null : (
+          <>
+            <Scoreboard view={view} className="typing:hidden xl:col-start-1 xl:row-start-1" />
+            <Chat
+              view={view}
+              className="mx-2 min-h-44 flex-1 typing:mx-1 typing:min-h-0 typing:flex-none sm:mx-0 sm:min-h-0 xl:col-start-3 xl:row-start-1"
+            />
+          </>
+        )}
       </main>
     </div>
   );

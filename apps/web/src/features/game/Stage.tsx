@@ -1,5 +1,5 @@
 import type { ParticipantView, RoomView } from '@kritzel/shared';
-import { Eye, Hourglass, Pause, Play } from 'lucide-react';
+import { Eye, Hourglass, Maximize2, Minimize2, Pause, Play } from 'lucide-react';
 import { DrawingCanvas } from '../../canvas/DrawingCanvas.js';
 import { t } from '../../i18n/index.js';
 import { useRoomStore } from '../../store/roomStore.js';
@@ -7,7 +7,7 @@ import { send } from '../../store/session.js';
 import { Avatar } from '../../ui/Avatar.js';
 import { Button } from '../../ui/Button.js';
 import { cx } from '../../ui/cx.js';
-import { ICON } from '../../ui/IconButton.js';
+import { IconButton, ICON } from '../../ui/IconButton.js';
 import { LikeButtons } from './LikeButtons.js';
 import { ReactionBar } from './ReactionBar.js';
 import { ReactionLayer } from './ReactionLayer.js';
@@ -126,7 +126,17 @@ function PausedOverlay({ isHost }: { isHost: boolean }) {
 }
 
 /** The canvas with its overlays and, below it, the toolbar or the footer row. */
-export function Stage({ view, className }: { view: RoomView; className?: string }) {
+export function Stage({
+  view,
+  className,
+  focusMode = false,
+  onToggleFocusMode,
+}: {
+  view: RoomView;
+  className?: string;
+  focusMode?: boolean;
+  onToggleFocusMode?: () => void;
+}) {
   const wordChoices = useRoomStore((state) => state.wordChoices);
   const isHost = view.hostId === view.you.id;
   const isDrawer = view.drawerId === view.you.id;
@@ -147,9 +157,24 @@ export function Stage({ view, className }: { view: RoomView; className?: string 
   return (
     <section className={cx('stage flex min-w-0 flex-col items-center gap-1 sm:gap-3', className)}>
       {/* A ring instead of a border: the frame's box, and with it the canvas, stays exactly 4:3. */}
-      <div className="stage-width stage-frame relative shrink-0 overflow-hidden bg-paper shadow-lg ring-1 ring-line sm:rounded-lg">
+      <div
+        className={cx(
+          'stage-frame relative shrink-0 overflow-hidden bg-paper shadow-lg ring-1 ring-line sm:rounded-lg',
+          focusMode ? 'w-full max-w-5xl' : 'stage-width',
+        )}
+      >
         <DrawingCanvas interactive={canDraw} />
         <ReactionLayer />
+        {onToggleFocusMode ? (
+          <IconButton
+            data-testid="canvas-fullscreen-toggle"
+            label={focusMode ? t('canvas.exitFocus') : t('canvas.enterFocus')}
+            icon={focusMode ? <Minimize2 {...ICON} /> : <Maximize2 {...ICON} />}
+            pressed={focusMode}
+            onClick={onToggleFocusMode}
+            className="absolute top-2 right-2 z-10 border border-line bg-surface-raised/85 shadow-sm backdrop-blur-xs typing:hidden"
+          />
+        ) : null}
         {overlay}
       </div>
       {/* Tools, reactions and likes wait while the on-screen keyboard is open (spec 011). */}

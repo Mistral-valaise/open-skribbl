@@ -68,7 +68,12 @@ export function SoloSummary({ run, record, isNewBest, onPlayAgain, onLeave }: So
       className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-6 p-4 sm:p-6"
     >
       <RoomHeader onLeave={onLeave} />
-      <main data-testid="solo-summary" className="flex flex-col gap-6 pb-8">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        data-testid="solo-summary"
+        className="flex flex-col gap-6 pb-8"
+      >
         <div className="flex flex-col items-center gap-3 text-center">
           <h1 className="font-display text-title text-fg">{t('solo.summary.title')}</h1>
           <div className="flex flex-wrap items-stretch justify-center gap-3">

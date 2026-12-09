@@ -350,4 +350,37 @@ export const en = {
   'system.returned_to_lobby': 'The host returned the room to the lobby',
 
   'turnEnd.reason.host_skipped': 'Turn skipped by the host',
+
+  'a11y.skipToMain': 'Skip to main content',
+  'sound.volume': 'Sound volume',
+
+  'shortcuts.open': 'Keyboard shortcuts (?)',
+  'shortcuts.title': 'Keyboard shortcuts',
+  'shortcuts.close': 'Close shortcuts',
+  'shortcuts.brush': 'Brush tool',
+  'shortcuts.eraser': 'Eraser tool',
+  'shortcuts.fill': 'Fill bucket',
+  'shortcuts.sizes': 'Brush sizes',
+  'shortcuts.straightLine': 'Draw straight line',
+  'shortcuts.undo': 'Undo',
+  'shortcuts.redo': 'Redo',
+  'shortcuts.exitFocus': 'Exit focus mode / close dialog',
+  'shortcuts.help': 'Toggle shortcuts help',
+
+  'canvas.enterFocus': 'Expand canvas',
+  'canvas.exitFocus': 'Exit expanded canvas',
+
+  'lobby.qrLabel': 'QR code to join room {code}',
+  'lobby.shareLink': 'Share',
+  'lobby.shareText': 'Join my Kritzel room {code}',
+  'lobby.estimatedDuration': 'Estimated duration: ~{minutes} min',
+
+  'results.inspectLabel': 'Inspect and replay “{word}”',
+  'results.replay': 'Replay',
+  'results.replayLabel': 'Replay “{word}”',
+  'results.replayPlay': 'Play',
+  'results.replayPause': 'Pause',
+  'results.replayRestart': 'Restart replay',
+  'results.replayProgress': 'Replay progress',
+  'results.closeLightbox': 'Close drawing preview',
 } as const satisfies Record<string, string>;

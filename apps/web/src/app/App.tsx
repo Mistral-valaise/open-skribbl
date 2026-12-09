@@ -1,9 +1,10 @@
 import { Redirect, Route, Switch } from 'wouter';
 import { HomeScreen } from '../features/home/HomeScreen.js';
 import { SoloScreen } from '../features/solo/SoloScreen.js';
-import { useLanguageStore } from '../i18n/index.js';
+import { t, useLanguageStore } from '../i18n/index.js';
 import { normalizeRoomCode } from '../store/roomCode.js';
 import { Announcer } from '../ui/Announcer.js';
+import { ShortcutsModal } from '../ui/ShortcutsModal.js';
 import { Toast } from '../ui/Toast.js';
 import { ErrorBoundary } from './ErrorBoundary.js';
 import { ReconnectingBanner } from './ReconnectingBanner.js';
@@ -15,6 +16,13 @@ export function App() {
   useLanguageStore((state) => state.language);
   return (
     <ErrorBoundary>
+      <a
+        href="#main-content"
+        data-testid="skip-to-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-accent focus:px-4 focus:py-2 focus:text-label focus:text-on-accent focus:shadow-lg"
+      >
+        {t('a11y.skipToMain')}
+      </a>
       <Switch>
         <Route path="/" component={HomeScreen} />
         <Route path="/solo" component={SoloScreen} />
@@ -34,6 +42,7 @@ export function App() {
         </Route>
       </Switch>
       <ReconnectingBanner />
+      <ShortcutsModal />
       <Toast />
       <Announcer />
     </ErrorBoundary>

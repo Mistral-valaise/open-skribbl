@@ -17,11 +17,26 @@ const player = new SoundPlayer(
   typeof window === 'undefined' ? null : browserStorage(),
 );
 
-export const useSoundStore = create<{ muted: boolean }>(() => ({ muted: player.muted }));
+export const useSoundStore = create<{ muted: boolean; volume: number }>(() => ({
+  muted: player.muted,
+  volume: player.volume,
+}));
 
 export function setMuted(muted: boolean): void {
   player.setMuted(muted);
   useSoundStore.setState({ muted });
+}
+
+export function setVolume(volume: number): void {
+  player.setVolume(volume);
+  useSoundStore.setState({
+    volume: player.volume,
+    muted: player.volume <= 0 ? true : player.muted,
+  });
+  if (player.volume > 0 && player.muted) {
+    player.setMuted(false);
+    useSoundStore.setState({ muted: false });
+  }
 }
 
 export function playSound(event: SoundEvent): void {

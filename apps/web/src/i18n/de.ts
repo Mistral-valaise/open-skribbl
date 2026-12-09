@@ -351,4 +351,37 @@ export const de: Messages = {
   'system.returned_to_lobby': 'Der Host ist zurück in die Lobby gewechselt',
 
   'turnEnd.reason.host_skipped': 'Zug vom Host übersprungen',
+
+  'a11y.skipToMain': 'Zum Hauptinhalt springen',
+  'sound.volume': 'Lautstärke',
+
+  'shortcuts.open': 'Tastenkürzel (?)',
+  'shortcuts.title': 'Tastenkürzel',
+  'shortcuts.close': 'Tastenkürzel schließen',
+  'shortcuts.brush': 'Pinsel',
+  'shortcuts.eraser': 'Radiergummi',
+  'shortcuts.fill': 'Füllwerkzeug',
+  'shortcuts.sizes': 'Pinselgrößen',
+  'shortcuts.straightLine': 'Gerade Linie zeichnen',
+  'shortcuts.undo': 'Rückgängig',
+  'shortcuts.redo': 'Wiederholen',
+  'shortcuts.exitFocus': 'Fokusmodus verlassen / Dialog schließen',
+  'shortcuts.help': 'Tastenkürzel ein- oder ausblenden',
+
+  'canvas.enterFocus': 'Zeichenfläche vergrößern',
+  'canvas.exitFocus': 'Fokusmodus beenden',
+
+  'lobby.qrLabel': 'QR-Code zum Beitreten von Raum {code}',
+  'lobby.shareLink': 'Teilen',
+  'lobby.shareText': 'Komm in meinen Kritzel-Raum {code}',
+  'lobby.estimatedDuration': 'Geschätzte Dauer: ~{minutes} Min.',
+
+  'results.inspectLabel': '„{word}“ ansehen und abspielen',
+  'results.replay': 'Wiedergabe',
+  'results.replayLabel': '„{word}“ abspielen',
+  'results.replayPlay': 'Abspielen',
+  'results.replayPause': 'Pause',
+  'results.replayRestart': 'Von vorn abspielen',
+  'results.replayProgress': 'Wiedergabefortschritt',
+  'results.closeLightbox': 'Zeichnungsvorschau schließen',
 };

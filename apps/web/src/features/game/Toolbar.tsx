@@ -1,5 +1,5 @@
 import { BRUSH_SIZES } from '@kritzel/shared';
-import { Brush, Eraser, PaintBucket, Pipette, Redo2, Trash2, Undo2 } from 'lucide-react';
+import { Brush, Eraser, PaintBucket, Palette, Redo2, Trash2, Undo2 } from 'lucide-react';
 import { useEffect } from 'react';
 import { clearCanvas, isTypingTarget, redo, runShortcut, undo } from '../../canvas/drawActions.js';
 import { PALETTE, PALETTE_BY_COLUMN } from '../../canvas/palette.js';
@@ -16,8 +16,9 @@ const SIZE_DOTS = [4, 7, 11, 16, 22] as const;
 const GROUP = 'flex shrink-0 items-center gap-1';
 const DIVIDER = 'h-8 w-px shrink-0 bg-line';
 
+/** Coarse-pointer swatches stay >=44 px (`pointer-coarse:size-11`) on phones and tablets (AC-013-08). */
 const SWATCH =
-  'size-10 shrink-0 border border-line transition-[border-radius,transform] motion-fast sm:size-7';
+  'size-10 shrink-0 border border-line transition-[border-radius,transform] motion-fast pointer-coarse:size-11 sm:size-7 sm:pointer-coarse:size-11';
 /** Selection changes the shape and adds a ring, so it does not rely on colour (DESIGN §8). */
 const SWATCH_SELECTED = 'rounded-full ring-2 ring-accent ring-offset-2 ring-offset-surface-raised';
 const SWATCH_IDLE = 'rounded-sm hover:scale-110';
@@ -53,13 +54,13 @@ export function Toolbar() {
       role="toolbar"
       aria-label={t('toolbar.label')}
       className={cx(
-        'scroll-hidden flex w-full shrink-0 animate-enter items-center gap-2 overflow-x-auto px-3 py-1',
-        'sm:flex-wrap sm:justify-center sm:gap-x-4 sm:overflow-visible sm:rounded-lg sm:border sm:border-line',
+        'flex w-full shrink-0 animate-enter flex-col gap-1.5 px-2 py-1',
+        'sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-x-4 sm:gap-y-2 sm:rounded-lg sm:border sm:border-line',
         'sm:bg-surface-raised sm:p-2 sm:shadow-sm',
       )}
     >
-      {/* One row on phones; from tablet width the sizes sit below the tools and actions. */}
-      <div className="flex shrink-0 items-center gap-2 sm:flex-col sm:items-start sm:gap-1">
+      {/* Compact 2-row mobile layout: row 1 tools/actions/sizes with scroll affordance; row 2 colors (AC-013-08). */}
+      <div className="scroll-quiet flex w-full shrink-0 items-center gap-2 overflow-x-auto pb-0.5 sm:w-auto sm:flex-col sm:items-start sm:gap-1 sm:overflow-visible sm:pb-0">
         <div className="flex shrink-0 items-center gap-2">
           <div className={GROUP}>
             <IconButton
@@ -131,12 +132,12 @@ export function Toolbar() {
         </div>
       </div>
 
-      <span aria-hidden className={cx(DIVIDER, 'sm:h-20')} />
+      <span aria-hidden className={cx(DIVIDER, 'hidden sm:block sm:h-20')} />
 
       <div
         role="group"
         aria-label={t('toolbar.colors')}
-        className="flex shrink-0 items-center gap-2 py-1 sm:gap-1.5 sm:py-0"
+        className="scroll-quiet flex w-full shrink-0 items-center gap-2 overflow-x-auto py-1 sm:w-auto sm:gap-1.5 sm:overflow-visible sm:py-0"
       >
         <div className="grid shrink-0 grid-flow-col grid-rows-1 gap-1.5 sm:grid-rows-3 sm:gap-1">
           {PALETTE_BY_COLUMN.map((value) => (
@@ -157,13 +158,13 @@ export function Toolbar() {
           title={t('toolbar.customColor')}
           className={cx(
             SWATCH,
-            'relative grid cursor-pointer place-items-center has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent sm:size-10',
+            'relative grid cursor-pointer place-items-center has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent sm:size-10 sm:pointer-coarse:size-11',
             isCustom ? SWATCH_SELECTED : 'rounded-sm bg-surface-overlay hover:bg-surface-hover',
           )}
           style={isCustom ? { backgroundColor: color } : undefined}
         >
           <span className="grid size-6 place-items-center rounded-full bg-surface-raised text-fg-secondary">
-            <Pipette size={14} strokeWidth={1.75} aria-hidden />
+            <Palette size={14} strokeWidth={1.75} aria-hidden />
           </span>
           <input
             type="color"

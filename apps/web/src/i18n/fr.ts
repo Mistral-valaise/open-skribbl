@@ -351,4 +351,37 @@ export const fr: Messages = {
   'system.returned_to_lobby': 'L’hôte a ramené le salon au hall',
 
   'turnEnd.reason.host_skipped': 'Tour passé par l’hôte',
+
+  'a11y.skipToMain': 'Aller au contenu principal',
+  'sound.volume': 'Volume sonore',
+
+  'shortcuts.open': 'Raccourcis clavier (?)',
+  'shortcuts.title': 'Raccourcis clavier',
+  'shortcuts.close': 'Fermer les raccourcis',
+  'shortcuts.brush': 'Pinceau',
+  'shortcuts.eraser': 'Gomme',
+  'shortcuts.fill': 'Pot de peinture',
+  'shortcuts.sizes': 'Tailles du pinceau',
+  'shortcuts.straightLine': 'Tracer une ligne droite',
+  'shortcuts.undo': 'Annuler',
+  'shortcuts.redo': 'Rétablir',
+  'shortcuts.exitFocus': 'Quitter le mode plein écran / fermer',
+  'shortcuts.help': 'Afficher ou masquer l’aide',
+
+  'canvas.enterFocus': 'Agrandir la toile',
+  'canvas.exitFocus': 'Quitter la toile agrandie',
+
+  'lobby.qrLabel': 'Code QR pour rejoindre le salon {code}',
+  'lobby.shareLink': 'Partager',
+  'lobby.shareText': 'Rejoins mon salon Kritzel {code}',
+  'lobby.estimatedDuration': 'Durée estimée : ~{minutes} min',
+
+  'results.inspectLabel': 'Inspecter et rejouer « {word} »',
+  'results.replay': 'Rejouer',
+  'results.replayLabel': 'Rejouer « {word} »',
+  'results.replayPlay': 'Lire',
+  'results.replayPause': 'Pause',
+  'results.replayRestart': 'Recommencer la lecture',
+  'results.replayProgress': 'Progression de la lecture',
+  'results.closeLightbox': 'Fermer l’aperçu',
 };

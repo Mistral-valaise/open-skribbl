@@ -70,7 +70,7 @@ export function ShortcutsButton() {
  */
 export function ShellControls({ className }: { className?: string }) {
   return (
-    <div className={cx('flex shrink-0 items-center gap-1', className)}>
+    <div className={cx('flex flex-wrap items-center gap-1', className)}>
       <LanguageSwitch className="mr-1" />
       <ThemeToggle />
       <MuteToggle />

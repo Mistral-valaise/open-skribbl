@@ -35,12 +35,17 @@ flowchart LR
 - **Node.js 22+** (see `.nvmrc`)
 - **pnpm 10** (`corepack enable` or `npm i -g pnpm@10`)
 - **Docker** (optional, required for container image tests and the local observability stack)
+- **Helm 4** (required for chart and deployment preflight tests in `pnpm check`)
 
 ### Common Commands
 
 ```bash
 # Install dependencies
 pnpm install
+
+# Fetch the observability charts pinned by Chart.lock (once after cloning,
+# and again when Chart.lock changes). Chart tests render them locally.
+helm dependency build deploy/helm/kritzel-observability --skip-refresh
 
 # Start web client and server in development mode
 pnpm dev

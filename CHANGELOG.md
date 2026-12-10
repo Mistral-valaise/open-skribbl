@@ -2,6 +2,17 @@
 
 Notable changes to Kritzel, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A release is the image `ghcr.io/mistral-valaise/open-skribbl:<version>`; [`docs/HOSTING.md`](docs/HOSTING.md) explains the tags.
 
+## [Unreleased]
+
+### Fixed
+
+- Deployment preflight refuses incomplete or malformed resource checks and unusable manifests, with actionable diagnostics (AC-016-30).
+- Keyboard-only browser verification handles native select behavior on macOS and Linux.
+
+### Added
+
+- Browser regression coverage for room passwords, locks and reconnects through pause/resume.
+
 ## [1.1.1] - 2026-12-10
 
 ### Fixed

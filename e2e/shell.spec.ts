@@ -210,8 +210,13 @@ test('AC-011-09: a game can be hosted, joined and guessed with the keyboard alon
   await expect(guest.getByTestId('lobby')).toBeVisible();
 
   await tabTo(host, 'setting-rounds');
-  await host.keyboard.press('ArrowUp');
-  await host.keyboard.press('ArrowUp');
+  // Headless macOS Chromium does not commit native select arrow navigation.
+  // Type-ahead cycles the two matching labels, "1" and "10", in OS order.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    await host.keyboard.press('1');
+    await expect(host.getByTestId('setting-rounds')).toHaveValue(/^(1|10)$/);
+    if ((await host.getByTestId('setting-rounds').inputValue()) === '1') break;
+  }
   await expect(host.getByTestId('setting-rounds')).toHaveValue('1');
   await tabTo(host, 'start-game');
   await host.keyboard.press('Enter');

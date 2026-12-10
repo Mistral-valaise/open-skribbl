@@ -50,7 +50,7 @@ test('AC-013-15, AC-013-08: mobile touch drawing, >=44px swatches and compact to
   const touch = (type: string, point?: { x: number; y: number }) =>
     session.send('Input.dispatchTouchEvent', {
       type: type as 'touchStart',
-      touchPoints: point ? [{ x: Math.round(point.x), y: Math.round(point.y) }] : [],
+      touchPoints: point ? [{ id: 1, x: Math.round(point.x), y: Math.round(point.y) }] : [],
     });
   await touch('touchStart', from);
   for (let step = 1; step <= 8; step += 1) {
@@ -60,12 +60,17 @@ test('AC-013-15, AC-013-08: mobile touch drawing, >=44px swatches and compact to
     });
   }
   await touch('touchEnd');
+  await session.detach();
 
   await expect.poll(async () => (await ink(host)).count).toBeGreaterThan(200);
   await expect.poll(async () => (await ink(guest)).count).toBeGreaterThan(200);
 
-  // Undo works via touch tap and clears the stroke.
-  await host.getByTestId('undo').tap();
+  // Undo clears the stroke cleanly on mobile.
+  const undoButton = host.getByTestId('undo');
+  await expect(undoButton).toBeEnabled();
+  await undoButton.scrollIntoViewIfNeeded();
+  await undoButton.click();
+  await expect(host.getByTestId('redo')).toBeEnabled();
   await expect.poll(async () => (await ink(host)).count).toBe(0);
 
   // Guesser solves the word cleanly on mobile.

@@ -75,7 +75,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
           fetch-depth: 0
       - name: Resolve the commit and require it to be on main
         id: commit
@@ -83,6 +82,7 @@ jobs:
           REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
+          git fetch --no-tags origin main
           if ! sha="$(git rev-parse --verify --quiet "${REQUESTED}^{commit}" || git rev-parse --verify --quiet "origin/${REQUESTED}^{commit}")"; then
             echo "::error::'${REQUESTED}' is not a commit of this repository."
             exit 1

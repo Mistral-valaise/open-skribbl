@@ -179,6 +179,7 @@ describe('deployment workflow (spec 016)', () => {
     read('deploy/scripts/preflight.mjs'),
     read('deploy/scripts/verify.mjs'),
     read('deploy/scripts/deploy.sh'),
+    read('deploy/scripts/wait-for-workflow.mjs'),
   ];
 
   it('AC-016-17: started by hand or after Release on main, never for pull requests', () => {
@@ -291,6 +292,138 @@ describe('deployment workflow (spec 016)', () => {
       for (const call of calls) expect(call, call).toMatch(/namespace|NAMESPACE/);
     }
     expect(deploy).not.toMatch(/oc (new-project|adm policy|create namespace)/);
+  });
+
+  it('AC-016-17: guard waits for in-progress CI and Release runs instead of failing with conclusion none', () => {
+    expect(text).toContain('deploy/scripts/wait-for-workflow.mjs');
+    expect(text).toContain('--workflow ci.yml');
+    expect(text).toContain('--workflow release.yml');
+  });
+});
+
+describe('wait-for-workflow guard script (spec 016)', () => {
+  function runWait(responses: unknown[], extra: string[] = []) {
+    const dir = mkdtempSync(join(tmpdir(), 'kritzel-fake-gh-'));
+    const stateFile = join(dir, 'index.txt');
+    const responsesFile = join(dir, 'responses.json');
+    writeFileSync(stateFile, '0');
+    writeFileSync(responsesFile, JSON.stringify(responses));
+    const fakeGh = join(dir, 'gh');
+    writeFileSync(
+      fakeGh,
+      `#!/usr/bin/env node
+const { readFileSync, writeFileSync } = require('node:fs');
+const idx = Number(readFileSync(${JSON.stringify(stateFile)}, 'utf8'));
+const list = JSON.parse(readFileSync(${JSON.stringify(responsesFile)}, 'utf8'));
+writeFileSync(${JSON.stringify(stateFile)}, String(idx + 1));
+const next = list[Math.min(idx, list.length - 1)];
+console.log(JSON.stringify(next));
+`,
+    );
+    chmodSync(fakeGh, 0o755);
+    const result = spawnSync(
+      'node',
+      [
+        'deploy/scripts/wait-for-workflow.mjs',
+        '--repo',
+        'Mistral-valaise/open-skribbl',
+        '--workflow',
+        'ci.yml',
+        '--sha',
+        '64486d60b8f4dfb7e48367a4ea6f019c686c29e7',
+        '--interval-sec',
+        '0',
+        '--missing-grace-sec',
+        '0',
+        '--timeout-sec',
+        '5',
+        ...extra,
+      ],
+      {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${dir}${delimiter}${process.env.PATH}` },
+      },
+    );
+    return { status: result.status, output: `${result.stdout}${result.stderr}` };
+  }
+
+  it('passes immediately when a push run already succeeded', () => {
+    const res = runWait([
+      {
+        workflow_runs: [
+          {
+            id: 101,
+            status: 'completed',
+            conclusion: 'success',
+            html_url: 'https://github.com/Mistral-valaise/open-skribbl/actions/runs/101',
+          },
+        ],
+      },
+    ]);
+    expect(res.status, res.output).toBe(0);
+    expect(res.output).toContain(
+      'ok  ci.yml for 64486d60b8f4dfb7e48367a4ea6f019c686c29e7 succeeded',
+    );
+  });
+
+  it('waits while a CI run is queued or in_progress and succeeds once completed', () => {
+    const res = runWait([
+      { workflow_runs: [{ id: 102, status: 'queued', conclusion: null }] },
+      { workflow_runs: [{ id: 102, status: 'in_progress', conclusion: null }] },
+      {
+        workflow_runs: [
+          {
+            id: 102,
+            status: 'completed',
+            conclusion: 'success',
+            html_url: 'https://github.com/Mistral-valaise/open-skribbl/actions/runs/102',
+          },
+        ],
+      },
+    ]);
+    expect(res.status, res.output).toBe(0);
+    expect(res.output).toContain("is 'queued'");
+    expect(res.output).toContain("is 'in_progress'");
+    expect(res.output).toContain('succeeded');
+  });
+
+  it('passes when an earlier run failed but a rerun succeeded for the same commit', () => {
+    const res = runWait([
+      {
+        workflow_runs: [
+          { id: 104, status: 'completed', conclusion: 'failure' },
+          { id: 105, status: 'completed', conclusion: 'success' },
+        ],
+      },
+    ]);
+    expect(res.status, res.output).toBe(0);
+  });
+
+  it('fails fast with the actual conclusion when CI completes unsuccessfully', () => {
+    const res = runWait([
+      { workflow_runs: [{ id: 106, status: 'in_progress', conclusion: null }] },
+      { workflow_runs: [{ id: 106, status: 'completed', conclusion: 'failure' }] },
+    ]);
+    expect(res.status).toBe(1);
+    expect(res.output).toContain("finished with 'failure', not 'success'");
+  });
+
+  it('fails cleanly with an actionable message when no run exists for the commit', () => {
+    const res = runWait([{ workflow_runs: [] }]);
+    expect(res.status).toBe(1);
+    expect(res.output).toContain(
+      'No ci.yml push run found for 64486d60b8f4dfb7e48367a4ea6f019c686c29e7',
+    );
+  });
+
+  it('fails cleanly when waiting exceeds timeout-sec', () => {
+    const res = runWait(
+      [{ workflow_runs: [{ id: 107, status: 'in_progress', conclusion: null }] }],
+      ['--timeout-sec', '0'],
+    );
+    expect(res.status).toBe(1);
+    expect(res.output).toContain('Timed out after 0s waiting for ci.yml');
   });
 });
 

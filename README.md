@@ -66,13 +66,15 @@ Every picture here, and every frame of the film, is a recording of a real game: 
 - Tolerant guessing (accents, umlauts, spacing), close-guess notices, a separate chat for those who already guessed
 - Scoring that rewards speed: 100 to 500 points for a guess, a bonus for the first, and a share for the drawer
 - Host settings: rounds, draw time, word choices, hints, difficulty, custom words
+- Optional room passwords and locks; host pause/resume, skip, kick and host transfer
+- Team Battle, reusable local presets and word packs, and animated gallery replays
 - Reconnect without losing points, late join, host migration
 - Reactions, likes, results with podium and a gallery of all drawings with PNG download
 - Solo mode: the computer draws, you guess, beat your personal best
 - Light and dark theme, phone to desktop, keyboard and screen-reader support
 - One Docker image, no database, no configuration required
 
-> **Version 1.0.0** is the first release. The [changelog](CHANGELOG.md) lists what is in it, the [roadmap](docs/ROADMAP.md) what comes next (bots, team mode).
+> **Version 1.0.0** is the first release; **1.1** adds Team Battle, private-room controls and drawing improvements. The [changelog](CHANGELOG.md) lists the releases, the [roadmap](docs/ROADMAP.md) what comes next (bots and more languages).
 
 🇩🇪 Kritzel ist ein quelloffenes Zeichnen-und-Raten-Spiel zum Selbsthosten: private Räume fürs Team, ohne Werbung, ohne Konten, ohne Tracking. Auf Deutsch, Englisch, Spanisch und Französisch, mit Solo-Modus gegen den Computer.
 
@@ -123,10 +125,11 @@ This is the same loop for people and for coding agents. `AGENTS.md` (loaded by `
 
 ## Development
 
-Requirements: Node.js 22 or newer and pnpm 10.
+Requirements: Node.js 22 or newer and pnpm 10. The full `pnpm check` suite also needs Helm 4 and the pinned observability chart dependencies:
 
 ```bash
 pnpm install
+helm dependency build deploy/helm/kritzel-observability --skip-refresh
 ```
 
 ```bash

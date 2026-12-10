@@ -14,6 +14,11 @@ export class ManualClock implements Clock {
     return this.time;
   }
 
+  /** Number of currently armed timers (used to verify zero timer leaks). */
+  get pendingCount(): number {
+    return this.timers.length;
+  }
+
   setTimer(at: number, fn: () => void): () => void {
     const timer = { at, seq: this.seq++, fn };
     this.timers.push(timer);

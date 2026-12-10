@@ -9,7 +9,45 @@ export const ROOM_CODE_LENGTH = 6;
 export const MAX_SPECTATORS = 8;
 export const MIN_PLAYERS_TO_START = 2;
 
-/** Spec 002 and 007 — phase and presence timing, in milliseconds. */
+/** Spec 013 — game modes, teams, and one-click lobby presets. */
+export const GAME_MODES = ['classic', 'team'] as const;
+export const TEAMS = ['a', 'b'] as const;
+export const GAME_PRESETS = {
+  classic: {
+    mode: 'classic',
+    rounds: 3,
+    drawTime: 80,
+    wordChoices: 3,
+    hints: 2,
+    difficulty: 'mixed',
+  },
+  quick: {
+    mode: 'classic',
+    rounds: 2,
+    drawTime: 60,
+    wordChoices: 3,
+    hints: 2,
+    difficulty: 'mixed',
+  },
+  custom: {
+    mode: 'classic',
+    rounds: 3,
+    drawTime: 80,
+    wordChoices: 3,
+    hints: 2,
+    difficulty: 'mixed',
+  },
+  team: {
+    mode: 'team',
+    rounds: 3,
+    drawTime: 80,
+    wordChoices: 3,
+    hints: 2,
+    difficulty: 'mixed',
+  },
+} as const;
+
+/** Spec 002, 007 and 013 — phase, presence and pause timing, in milliseconds. */
 export const TIMING = {
   choosingMs: 15_000,
   turnEndMs: 6_000,
@@ -17,7 +55,11 @@ export const TIMING = {
   drawerGraceMs: 10_000,
   tooFewPlayersGraceMs: 10_000,
   emptyRoomMs: 5 * 60_000,
+  pauseMaxMs: 5 * 60_000,
 } as const;
+
+/** Spec 014 — room password maximum length in UTF-16 code units. */
+export const ROOM_PASSWORD_MAX_LENGTH = 64;
 
 /** Spec 007 — client reconnect backoff: the listed delays, then `steadyMs` for every further try. */
 export const RECONNECT = { delaysMs: [500, 1_000, 2_000, 4_000], steadyMs: 5_000 } as const;
@@ -57,15 +99,48 @@ export const CUSTOM_WORDS_ONLY_MIN = 10;
 export const NICKNAME_MAX_LENGTH = 16;
 export const AVATAR_PARTS = { body: 12, eyes: 8, mouth: 8, accessory: 8 } as const;
 
-/** Architecture §4 — transport limits. */
+/** Architecture §4 and spec 014 — transport limits. */
 /** Large enough for a settings update carrying 500 custom words. */
 export const MAX_FRAME_BYTES = 32 * 1024;
 export const RATE_LIMITS = {
   draw: { burst: 90, perSecond: 90 },
   chat: { burst: 5, perSecond: 1 },
+  gallery: { burst: 10, perSecond: 2 },
+  settings: { burst: 10, perSecond: 2 },
+  like: { burst: 5, perSecond: 1 },
+  reaction: { burst: 5, perSecond: 1 },
+  control: { burst: 10, perSecond: 2 },
   /** Dropped messages within `windowMs` that close the connection. */
   dropsToClose: 50,
   dropWindowMs: 10_000,
+} as const;
+
+/** Spec 014 — HTTP and room-auth rate-limiting and bucket-table bounds. */
+export const HTTP_RATE_LIMITS = {
+  roomCreatePerMinute: 10,
+  roomLookupPerMinute: 30,
+  roomAuthPerMinute: 5,
+  maxBuckets: 10_000,
+  bucketTtlMs: 10 * 60_000,
+} as const;
+
+/** Spec 014 — WebSocket connection, lifecycle and backpressure defaults. */
+export const WS_LIMITS = {
+  maxConnections: 2_000,
+  maxConnectionsPerIp: 32,
+  preJoinTimeoutMs: 10_000,
+  heartbeatIntervalMs: 30_000,
+  maxBufferedBytes: 1024 * 1024,
+} as const;
+
+/** Spec 014 — per-room memory budgets enforced in the pure reducer. */
+export const GALLERY_LIMITS = {
+  /** Maximum total stroke points retained across completed gallery turns in one room. */
+  maxPointsPerRoom: 500_000,
+  /** Maximum completed turns whose drawing items are retained in full. */
+  maxStoredTurns: 60,
+  /** Maximum kicked client ids remembered per room (FIFO eviction). */
+  maxBannedClientIds: 256,
 } as const;
 
 /** Spec 008 — reactions. */

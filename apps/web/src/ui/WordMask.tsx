@@ -1,6 +1,7 @@
-import { letterCounts, MASK_BLANK } from '@kritzel/shared';
+import { MASK_BLANK } from '@kritzel/shared';
 import { t } from '../i18n/index.js';
 import { cx } from './cx.js';
+import { formatWordMask } from './wordMaskFormat.js';
 
 interface WordMaskProps {
   /** The word as guessers see it: blanks for hidden letters, revealed letters shown. */
@@ -10,48 +11,59 @@ interface WordMaskProps {
 
 /**
  * The mask in mono with wide letter spacing and the letter count of each
- * written word (DESIGN §4 and §8). A revealed letter pops in.
+ * written word (DESIGN §4 and §8, spec 013 AC-013-11). A revealed letter pops in.
  */
 export function WordMask({ mask, className }: WordMaskProps) {
-  // Spec 006 shows the counts as "(3, 5)".
-  const counts = letterCounts(mask).join(', ');
+  const { parts, summary, isMultiWord } = formatWordMask(mask);
   return (
-    <span className={cx('inline-flex max-w-full items-center gap-2', className)}>
+    <span
+      className={cx(
+        'inline-flex max-w-full flex-wrap items-center justify-center gap-2',
+        className,
+      )}
+    >
       <span
         data-testid="word-mask"
         data-mask={mask}
+        data-word-counts={summary}
         // Read as the letter counts, then the mask letter by letter with its hints.
         role="img"
-        aria-label={`${t('game.letterCount', { counts })}. ${Array.from(mask).join(' ')}`}
+        aria-label={`${t('game.letterCount', { counts: summary })}. ${Array.from(mask).join(' ')}`}
         // Smaller while the on-screen keyboard is open, so even the longest word leaves room for the canvas.
-        className="font-mono text-subheading font-semibold whitespace-pre-wrap text-fg typing:text-label typing:font-semibold sm:text-heading"
+        className="inline-flex flex-wrap items-baseline justify-center gap-x-3 font-mono text-subheading font-semibold text-fg typing:text-label typing:font-semibold sm:text-heading"
       >
-        {Array.from(mask, (char, index) =>
-          char === ' ' ? (
-            <span key={index} className="inline-block w-[0.9em]">
-              {' '}
-            </span>
-          ) : (
-            <span
-              // A revealed letter is a new element, so its entrance animation runs.
-              key={`${index}${char}`}
-              className={cx(
-                'mx-[0.15em] inline-block',
-                char === MASK_BLANK ? 'text-fg-secondary' : 'animate-pop',
-              )}
-            >
-              {char}
-            </span>
-          ),
-        )}
+        {parts.map((part, wordIndex) => (
+          <span key={wordIndex} className="inline-flex items-baseline whitespace-nowrap">
+            {part.chars.map((char, charIndex) => (
+              <span
+                // A revealed letter is a new element, so its entrance animation runs.
+                key={`${wordIndex}-${charIndex}-${char}`}
+                className={cx(
+                  'mx-[0.12em] inline-block',
+                  char === MASK_BLANK ? 'text-fg-secondary' : 'animate-pop',
+                )}
+              >
+                {char}
+              </span>
+            ))}
+            {isMultiWord ? (
+              <sup
+                aria-hidden
+                data-testid="word-part-length"
+                className="ml-0.5 text-caption font-medium text-fg-muted"
+              >
+                {part.count}
+              </sup>
+            ) : null}
+          </span>
+        ))}
       </span>
       <span
         aria-hidden
         data-testid="letter-counts"
-        // The counts repeat what the mask shows; while typing the mask gets their room.
         className="rounded-full border border-line px-2 py-0.5 font-mono text-caption text-fg-secondary typing:hidden"
       >
-        {counts}
+        {summary}
       </span>
     </span>
   );

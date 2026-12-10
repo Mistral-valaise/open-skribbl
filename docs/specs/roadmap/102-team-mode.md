@@ -1,9 +1,11 @@
 # 102 — Team mode
 
-|           |          |
-| --------- | -------- |
-| Status    | Draft    |
-| Milestone | after v1 |
+|           |            |
+| --------- | ---------- |
+| Status    | Superseded |
+| Milestone | M5 / M9    |
+
+> Superseded by [013-player-experience-and-modes.md](../013-player-experience-and-modes.md) (`AC-013-18..21`).
 
 ## Intent
 

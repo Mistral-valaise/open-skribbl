@@ -11,18 +11,37 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    commit-message:
+      prefix: chore
+      include: scope
     open-pull-requests-limit: 5
     groups:
       # One pull request for the routine updates, separate ones for majors.
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Keep @types/node aligned with the Node major in .nvmrc and engines.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
 
   # Raises the pinned commit and the version comment together.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/setup-node-pnpm
+      - /.github/actions/setup-playwright
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    commit-message:
+      prefix: ci
+      include: scope
     groups:
       actions:
         patterns: ['*']
@@ -32,6 +51,12 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    cooldown:
+      default-days: 7
+      semver-major-days: 30
+    commit-message:
+      prefix: chore
+      include: scope
     ignore:
       # The Node major is a decision (.nvmrc, engines), not a routine update.
       - dependency-name: node

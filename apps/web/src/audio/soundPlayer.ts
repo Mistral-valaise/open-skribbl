@@ -9,6 +9,7 @@ export const SOUND_EVENTS = [
   'yourTurn',
   'correctSelf',
   'correctOther',
+  'closeGuess',
   'tick',
   'turnEnd',
   'win',
@@ -42,6 +43,7 @@ const EFFECTS: Readonly<Record<SoundEvent, readonly Tone[]>> = {
   ],
   correctSelf: [note(783.99, 0, 0.1), note(1046.5, 0.1, 0.1), note(1318.51, 0.2, 0.28)],
   correctOther: [note(659.25, 0, 0.08, 'sine', 0.6), note(987.77, 0.08, 0.16, 'sine', 0.6)],
+  closeGuess: [note(440, 0, 0.08, 'triangle', 0.65), note(554.37, 0.09, 0.14, 'triangle', 0.65)],
   tick: [note(1000, 0, 0.04, 'square', 0.25)],
   turnEnd: [note(587.33, 0, 0.14, 'triangle', 0.8), note(392, 0.14, 0.3, 'triangle', 0.8)],
   win: [
@@ -92,22 +94,36 @@ export interface SoundStorage {
 }
 
 export const MUTED_STORAGE_KEY = 'kritzel.muted';
+export const VOLUME_STORAGE_KEY = 'kritzel.volume';
+
+function clampVolume(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.min(1, Math.max(0, value));
+}
 
 export class SoundPlayer {
   private output: AudioOutput | null = null;
   private unlocked = false;
   private mutedState: boolean;
+  private volumeState: number;
 
   constructor(
     private readonly createOutput: () => AudioOutput,
     private readonly storage: SoundStorage | null,
   ) {
-    this.mutedState = this.read() === '1';
+    this.mutedState = this.read(MUTED_STORAGE_KEY) === '1';
+    const rawVolume = this.read(VOLUME_STORAGE_KEY);
+    this.volumeState = rawVolume === null ? 1 : clampVolume(Number(rawVolume));
   }
 
   /** Unmuted by default; the choice is remembered. */
   get muted(): boolean {
     return this.mutedState;
+  }
+
+  /** Master volume multiplier in `0…1` (spec 013, AC-013-10); defaults to `1`. */
+  get volume(): number {
+    return this.volumeState;
   }
 
   setMuted(muted: boolean): void {
@@ -119,14 +135,23 @@ export class SoundPlayer {
     }
   }
 
+  setVolume(volume: number): void {
+    this.volumeState = clampVolume(volume);
+    try {
+      this.storage?.setItem(VOLUME_STORAGE_KEY, String(this.volumeState));
+    } catch {
+      // The choice then lasts for this visit only.
+    }
+  }
+
   /** To be called on the first user interaction; before it nothing can sound. */
   unlock(): void {
     this.unlocked = true;
   }
 
-  /** Plays an effect. Returns false when it stays silent: muted, or no interaction yet. */
+  /** Plays an effect. Returns false when it stays silent: muted, zero volume, or no interaction yet. */
   play(event: SoundEvent): boolean {
-    if (this.mutedState || !this.unlocked) return false;
+    if (this.mutedState || this.volumeState <= 0 || !this.unlocked) return false;
     let output: AudioOutput;
     try {
       // The context is created on the first effect that actually sounds.
@@ -139,7 +164,7 @@ export class SoundPlayer {
     for (const tone of EFFECTS[event]) {
       const from = start + tone.at;
       const until = from + tone.length;
-      const peak = tone.level * MASTER_VOLUME;
+      const peak = tone.level * MASTER_VOLUME * this.volumeState;
       const gain = output.createGain();
       gain.gain.setValueAtTime(0, from);
       gain.gain.linearRampToValueAtTime(peak, from + FADE);
@@ -157,9 +182,9 @@ export class SoundPlayer {
     return true;
   }
 
-  private read(): string | null {
+  private read(key: string): string | null {
     try {
-      return this.storage?.getItem(MUTED_STORAGE_KEY) ?? null;
+      return this.storage?.getItem(key) ?? null;
     } catch {
       return null;
     }

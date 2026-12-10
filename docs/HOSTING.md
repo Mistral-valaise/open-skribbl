@@ -83,17 +83,32 @@ With Compose or a platform, set the image to the version or the digest instead o
 
 All variables are optional.
 
-| Variable            | Default   | Meaning                                                                                                                                                      |
-| ------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `PORT`              | `3000`    | Listening port                                                                                                                                               |
-| `HOST`              | `0.0.0.0` | Listening address                                                                                                                                            |
-| `MAX_ROOMS`         | `500`     | Maximum number of live rooms                                                                                                                                 |
-| `TRUST_PROXY`       | `false`   | Behind a reverse proxy: the proxy's address or network (for example `172.18.0.0/16`), so only its forwarded addresses are believed; `true` believes anyone's |
-| `LOG_LEVEL`         | `info`    | `debug`, `info`, `warn` or `error`                                                                                                                           |
-| `TELEMETRY_ENABLED` | `false`   | Set to `true` to export metrics, traces and logs over OTLP/HTTP; see [Observability](#observability)                                                         |
-| `RUM_ENABLED`       | `false`   | Set to `true` to offer players the browser measurement switch and accept its reports; needs `TELEMETRY_ENABLED=true`                                         |
+| Variable                    | Default                       | Meaning                                                                                                                                                      |
+| --------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PORT`                      | `3000`                        | Listening port                                                                                                                                               |
+| `HOST`                      | `0.0.0.0`                     | Listening address                                                                                                                                            |
+| `MAX_ROOMS`                 | `500`                         | Maximum number of live rooms                                                                                                                                 |
+| `TRUST_PROXY`               | `false`                       | Behind a reverse proxy: the proxy's address or network (for example `172.18.0.0/16`), so only its forwarded addresses are believed; `true` believes anyone's |
+| `ALLOWED_ORIGINS`           | unset (same-origin)           | Comma-separated `http://` or `https://` origins allowed to open `/ws`; when set, upgrades without an `Origin` header are also rejected unless overridden     |
+| `ALLOW_ABSENT_ORIGIN`       | `true` (`false` if allowlist) | Whether `/ws` accepts upgrades without an `Origin` header (non-browser tools); set to `false` to require a browser `Origin` on every connection              |
+| `MAX_WS_CONNECTIONS`        | `2000`                        | Maximum concurrent WebSocket connections across the process                                                                                                  |
+| `MAX_WS_CONNECTIONS_PER_IP` | `32`                          | Maximum concurrent WebSocket connections per client IP                                                                                                       |
+| `PRE_JOIN_TIMEOUT_MS`       | `10000`                       | Milliseconds a newly opened `/ws` socket has to send `join` before being closed                                                                              |
+| `HEARTBEAT_INTERVAL_MS`     | `30000`                       | Milliseconds between server-initiated WebSocket `ping` frames used to reap half-open connections                                                             |
+| `MAX_BUFFERED_BYTES`        | `1048576`                     | Outbound socket buffer ceiling (bytes) before a slow client is evicted                                                                                       |
+| `LOG_LEVEL`                 | `info`                        | `debug`, `info`, `warn` or `error`                                                                                                                           |
+| `TELEMETRY_ENABLED`         | `false`                       | Set to `true` to export metrics, traces and logs over OTLP/HTTP; see [Observability](#observability)                                                         |
+| `RUM_ENABLED`               | `false`                       | Set to `true` to offer players the browser measurement switch and accept its reports; needs `TELEMETRY_ENABLED=true`                                         |
 
 An invalid value stops the container at start-up with a message that names the variable.
+
+## Security hardening
+
+For public deployments ([spec 014](specs/014-security-and-resilience.md)):
+
+- **Pin `ALLOWED_ORIGINS`:** Set `ALLOWED_ORIGINS=https://kritzel.example.com` so only browsers loaded from your exact origin can upgrade `/ws`. Setting `ALLOWED_ORIGINS` automatically rejects upgrades with no `Origin` header as well (set `ALLOW_ABSENT_ORIGIN=true` only if you run non-browser clients such as the synthetic traffic generator against the same endpoint).
+- **Restrict `TRUST_PROXY` to your proxy CIDR:** Prefer `TRUST_PROXY=172.18.0.0/16` (or the exact proxy IP) over `TRUST_PROXY=true`. Untrusted peers cannot forge `X-Forwarded-For`, `X-Forwarded-Host` or `X-Forwarded-Proto` when a proxy list is configured.
+- **Connection and memory budgets:** The server caps concurrent WebSockets (`MAX_WS_CONNECTIONS`, `MAX_WS_CONNECTIONS_PER_IP`), enforces a pre-join handshake timeout (`PRE_JOIN_TIMEOUT_MS`), reaps half-open sockets via `ping`/`pong` (`HEARTBEAT_INTERVAL_MS`), evicts slow consumers past `MAX_BUFFERED_BYTES`, rate-limits room creation/lookup and all WebSocket message classes, and bounds per-room gallery memory (`500,000` points and `60` full-drawing turns) and ban lists (`256` entries). Raise `MAX_WS_CONNECTIONS_PER_IP` only if many players share one corporate NAT or when running `pnpm loadtest` from one host.
 
 ## Reverse proxy
 

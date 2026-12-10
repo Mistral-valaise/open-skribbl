@@ -4,12 +4,19 @@ import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import { loadWordLists } from '@kritzel/content';
-import { LANGUAGES, MAX_FRAME_BYTES, type Difficulty, type Language } from '@kritzel/shared';
+import {
+  HTTP_RATE_LIMITS,
+  LANGUAGES,
+  MAX_FRAME_BYTES,
+  WS_LIMITS,
+  type Difficulty,
+  type Language,
+} from '@kritzel/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { systemClock, type Clock } from './clock.js';
 import type { ProxyTrust } from './config.js';
 import { handleConnection } from './gateway.js';
-import { TokenBucket } from './rateLimit.js';
+import { BoundedBucketMap } from './rateLimit.js';
 import { RoomRegistry, ServerFullError } from './rooms/registry.js';
 import { SPANS } from './telemetry/contract.js';
 import { instrumentHttp } from './telemetry/http.js';
@@ -26,6 +33,20 @@ export type Logger = (
 export interface AppOptions {
   maxRooms?: number;
   trustProxy?: ProxyTrust;
+  /** Explicit WebSocket Origin allowlist; empty means same-origin against the effective request host (spec 014). */
+  allowedOrigins?: readonly string[];
+  /** Whether `/ws` upgrades without an Origin header are accepted (spec 014). */
+  allowAbsentOrigin?: boolean;
+  /** Global concurrent WebSocket connection cap (spec 014). */
+  maxWsConnections?: number;
+  /** Per-IP concurrent WebSocket connection cap (spec 014). */
+  maxWsConnectionsPerIp?: number;
+  /** Pre-join handshake deadline in milliseconds (spec 014). */
+  preJoinTimeoutMs?: number;
+  /** Keepalive ping/pong interval in milliseconds (spec 014). */
+  heartbeatIntervalMs?: number;
+  /** Outbound buffered bytes ceiling before terminating a slow client (spec 014). */
+  maxBufferedBytes?: number;
   log?: Logger;
   /** Records nothing unless given (spec 015). */
   telemetry?: Telemetry;
@@ -43,9 +64,7 @@ export interface App {
   registry: RoomRegistry;
 }
 
-const ROOM_CREATIONS_PER_MINUTE = 10;
-
-/** Spec 012: only the app's own origin, plus data and blob images for avatars and exports. */
+/** Specs 012 & 014: only the app's own origin, plus data and blob images for avatars and exports. */
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "img-src 'self' data: blob:",
@@ -54,7 +73,49 @@ const CONTENT_SECURITY_POLICY = [
   "object-src 'none'",
   "base-uri 'self'",
   "frame-ancestors 'none'",
+  "form-action 'self'",
 ].join('; ');
+
+const PERMISSIONS_POLICY = 'camera=(), microphone=(), geolocation=(), payment=()';
+
+/**
+ * Validates the WebSocket upgrade `Origin` header against an explicit allowlist
+ * or the effective request host and protocol (spec 014, AC-014-01 and AC-014-02).
+ */
+export function isOriginAllowed(params: {
+  originHeader: string | undefined;
+  requestHost: string;
+  requestProtocol: string;
+  allowedOrigins: ReadonlySet<string>;
+  allowAbsentOrigin: boolean;
+}): boolean {
+  const { originHeader, requestHost, requestProtocol, allowedOrigins, allowAbsentOrigin } = params;
+  if (originHeader === undefined) return allowAbsentOrigin;
+
+  let originUrl: URL;
+  try {
+    originUrl = new URL(originHeader);
+  } catch {
+    return false;
+  }
+  if (originUrl.protocol !== 'http:' && originUrl.protocol !== 'https:') return false;
+
+  if (allowedOrigins.size > 0) {
+    return allowedOrigins.has(originUrl.origin);
+  }
+
+  if (!requestHost) return false;
+  const proto = requestProtocol === 'https' ? 'https' : 'http';
+  let expectedUrl: URL;
+  try {
+    expectedUrl = new URL(`${proto}://${requestHost}`);
+  } catch {
+    return false;
+  }
+  if (originUrl.host !== expectedUrl.host) return false;
+  if (proto === 'https' && originUrl.protocol !== 'https:') return false;
+  return true;
+}
 
 /** Next to the source in development (`apps/web/dist`), next to the bundle in production. */
 function defaultWebDir(): string {
@@ -70,11 +131,22 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
   const log: Logger = options.log ?? (() => undefined);
   const telemetry = options.telemetry ?? noopTelemetry;
   const wordLists = options.words ? null : loadWordLists();
+  const allowedOriginSet = new Set(
+    (options.allowedOrigins ?? []).map((entry) => new URL(entry).origin),
+  );
+  const allowAbsentOrigin = options.allowAbsentOrigin ?? allowedOriginSet.size === 0;
+  const maxWsConnections = options.maxWsConnections ?? WS_LIMITS.maxConnections;
+  const maxWsConnectionsPerIp = options.maxWsConnectionsPerIp ?? WS_LIMITS.maxConnectionsPerIp;
+  const preJoinTimeoutMs = options.preJoinTimeoutMs ?? WS_LIMITS.preJoinTimeoutMs;
+  const heartbeatIntervalMs = options.heartbeatIntervalMs ?? WS_LIMITS.heartbeatIntervalMs;
+  const maxBufferedBytes = options.maxBufferedBytes ?? WS_LIMITS.maxBufferedBytes;
+
   const registry = new RoomRegistry(
     {
       onRoomDisposed: (code, rooms) => log('info', 'room disposed', { room: code, rooms }),
       clock,
       random: options.random ?? Math.random,
+      randomInt: options.random ? (max) => Math.floor(options.random!() * max) : undefined,
       words: options.words ?? ((language, difficulty) => wordLists!.get(language, difficulty)),
       telemetry,
     },
@@ -94,15 +166,35 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     },
   });
 
-  server.addHook('onSend', async (request, reply) => {
+  server.addHook('onSend', async (_request, reply) => {
     reply.header('Content-Security-Policy', CONTENT_SECURITY_POLICY);
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'no-referrer');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Permissions-Policy', PERMISSIONS_POLICY);
   });
 
   server.get('/healthz', async () => ({ status: 'ok' }));
 
-  const creationBuckets = new Map<string, TokenBucket>();
+  const creationBuckets = new BoundedBucketMap({
+    burst: HTTP_RATE_LIMITS.roomCreatePerMinute,
+    perSecond: HTTP_RATE_LIMITS.roomCreatePerMinute / 60,
+    maxEntries: HTTP_RATE_LIMITS.maxBuckets,
+    ttlMs: HTTP_RATE_LIMITS.bucketTtlMs,
+  });
+  const lookupBuckets = new BoundedBucketMap({
+    burst: HTTP_RATE_LIMITS.roomLookupPerMinute,
+    perSecond: HTTP_RATE_LIMITS.roomLookupPerMinute / 60,
+    maxEntries: HTTP_RATE_LIMITS.maxBuckets,
+    ttlMs: HTTP_RATE_LIMITS.bucketTtlMs,
+  });
+  const authBuckets = new BoundedBucketMap({
+    burst: HTTP_RATE_LIMITS.roomAuthPerMinute,
+    perSecond: HTTP_RATE_LIMITS.roomAuthPerMinute / 60,
+    maxEntries: HTTP_RATE_LIMITS.maxBuckets,
+    ttlMs: HTTP_RATE_LIMITS.bucketTtlMs,
+  });
+
   server.post('/api/rooms', async (request, reply) =>
     http.within(request, () =>
       telemetry.span(SPANS.roomCreate, {}, (span) => {
@@ -115,13 +207,7 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
           });
         };
         const now = clock.now();
-        let bucket = creationBuckets.get(request.ip);
-        if (!bucket) {
-          if (creationBuckets.size > 10_000) creationBuckets.clear();
-          bucket = new TokenBucket(ROOM_CREATIONS_PER_MINUTE, ROOM_CREATIONS_PER_MINUTE / 60, now);
-          creationBuckets.set(request.ip, bucket);
-        }
-        if (!bucket.take(now)) {
+        if (!creationBuckets.take(request.ip, now)) {
           refused('rate_limited');
           telemetry.count('rateLimitHits', { 'kritzel.scope': 'room_create' });
           return reply.code(429).send({ error: 'rate_limited' });
@@ -151,16 +237,88 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
   );
 
   server.get<{ Params: { code: string } }>('/api/rooms/:code', async (request, reply) => {
+    if (!lookupBuckets.take(request.ip, clock.now())) {
+      telemetry.count('rateLimitHits', { 'kritzel.scope': 'room_lookup' });
+      return reply.code(429).send({ error: 'rate_limited' });
+    }
     const room = registry.get(request.params.code);
     if (!room) return reply.code(404).send({ error: 'room_not_found' });
-    return { exists: true, code: room.code, phase: room.state.phase };
+    return {
+      exists: true,
+      code: room.code,
+      phase: room.state.phase,
+      locked: room.state.locked,
+      hasPassword: room.state.hasPassword,
+    };
   });
 
   const rum = (options.rum ?? false) && telemetry.enabled;
   registerRum(server, { telemetry, clock, enabled: rum });
 
-  server.get('/ws', { websocket: true }, (socket) =>
-    handleConnection(socket, registry, clock, log, { telemetry, acceptTraceparent: rum }),
+  let activeWsTotal = 0;
+  const activeWsByIp = new Map<string, number>();
+  const wsReleases = new WeakMap<object, () => void>();
+
+  server.get(
+    '/ws',
+    {
+      websocket: true,
+      preValidation: async (request, reply) => {
+        const originHeader =
+          typeof request.headers.origin === 'string' ? request.headers.origin : undefined;
+        if (
+          !isOriginAllowed({
+            originHeader,
+            requestHost: request.host,
+            requestProtocol: request.protocol,
+            allowedOrigins: allowedOriginSet,
+            allowAbsentOrigin,
+          })
+        ) {
+          log('warn', 'websocket origin rejected', { reason: 'forbidden_origin' });
+          return reply.code(403).send({ error: 'forbidden_origin' });
+        }
+
+        if (activeWsTotal >= maxWsConnections) {
+          log('warn', 'websocket connection refused', { reason: 'server_full' });
+          return reply.code(503).send({ error: 'server_full' });
+        }
+
+        const ip = request.ip;
+        const perIp = activeWsByIp.get(ip) ?? 0;
+        if (perIp >= maxWsConnectionsPerIp) {
+          log('warn', 'websocket connection refused', { reason: 'too_many_connections' });
+          return reply.code(429).send({ error: 'too_many_connections' });
+        }
+
+        activeWsTotal += 1;
+        activeWsByIp.set(ip, perIp + 1);
+        let released = false;
+        const release = () => {
+          if (released) return;
+          released = true;
+          activeWsTotal = Math.max(0, activeWsTotal - 1);
+          const current = (activeWsByIp.get(ip) ?? 1) - 1;
+          if (current <= 0) activeWsByIp.delete(ip);
+          else activeWsByIp.set(ip, current);
+        };
+        wsReleases.set(request.raw, release);
+        request.raw.socket?.once('close', release);
+      },
+    },
+    (socket, request) => {
+      const release = wsReleases.get(request.raw);
+      if (release) socket.once('close', release);
+      handleConnection(socket, registry, clock, log, {
+        telemetry,
+        acceptTraceparent: rum,
+        preJoinTimeoutMs,
+        heartbeatIntervalMs,
+        maxBufferedBytes,
+        clientIp: request.ip,
+        authBuckets,
+      });
+    },
   );
 
   if (telemetry.enabled) {

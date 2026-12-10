@@ -1,5 +1,5 @@
-import type { RoomView } from '@kritzel/shared';
-import { RotateCcw } from 'lucide-react';
+import type { MatchAward, RoomView, Team } from '@kritzel/shared';
+import { Flame, Heart, RotateCcw, Shield, Target, Trophy, Zap } from 'lucide-react';
 import { t } from '../../i18n/index.js';
 import { useRoomStore } from '../../store/roomStore.js';
 import { send } from '../../store/session.js';
@@ -10,6 +10,7 @@ import { ICON } from '../../ui/IconButton.js';
 import { Panel } from '../../ui/Panel.js';
 import { RoomHeader } from '../../ui/RoomHeader.js';
 import { Spinner } from '../../ui/Spinner.js';
+import { TeamBadge } from '../../ui/TeamBadge.js';
 import { Confetti } from './Confetti.js';
 import { Gallery } from './Gallery.js';
 import { Podium } from './Podium.js';
@@ -19,14 +20,62 @@ interface ResultsScreenProps {
   onLeave: () => void;
 }
 
-/** Game end: podium, full ranking and the gallery of the game's drawings (spec 008, DESIGN §9). */
+function formatSeconds(ms: number): string {
+  return (ms / 1000).toFixed(1);
+}
+
+function AwardCard({ award }: { award: MatchAward }) {
+  const Icon =
+    award.id === 'fastest_guesser' ? Zap : award.id === 'crowd_favorite' ? Heart : Target;
+  const stat =
+    award.id === 'fastest_guesser'
+      ? t('results.award.fastest_guesser.stat', { seconds: formatSeconds(award.value) })
+      : award.id === 'crowd_favorite'
+        ? t('results.award.crowd_favorite.stat', { count: award.value })
+        : t('results.award.sharpshooter.stat', { count: award.value });
+
+  return (
+    <li
+      data-testid="award-card"
+      data-award-id={award.id}
+      className="flex items-center gap-3 rounded-lg border border-line bg-surface-raised p-3 shadow-sm"
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent/15 text-accent-fg">
+        <Icon size={18} strokeWidth={2} aria-hidden />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-caption font-medium text-fg-secondary">
+          {t(`results.award.${award.id}`)}
+        </p>
+        <div className="flex items-center gap-2">
+          {award.avatar ? <Avatar avatar={award.avatar} name={award.nickname} size={24} /> : null}
+          <span className="truncate text-label font-semibold text-fg">{award.nickname}</span>
+          {award.team ? <TeamBadge team={award.team} /> : null}
+        </div>
+      </div>
+      <span className="shrink-0 font-mono text-caption text-fg-secondary tabular-nums">{stat}</span>
+    </li>
+  );
+}
+
+/** Game end: team podium/individual podium, awards, ranking and gallery (spec 008, spec 013). */
 export function ResultsScreen({ view, onLeave }: ResultsScreenProps) {
   const ranking = view.results?.ranking ?? [];
   const gallery = view.results?.gallery ?? [];
   const favorite = view.results?.favorite ?? null;
+  const teamResults = view.results?.teams ?? null;
+  const awards = view.results?.awards ?? [];
   const isHost = view.hostId === view.you.id;
   const connected = useRoomStore((state) => state.status === 'joined');
   const winners = ranking.filter((entry) => entry.rank === 1 && entry.score > 0);
+
+  const subtitle = teamResults
+    ? teamResults.winner === 'tie'
+      ? t('team.tie')
+      : t('team.winner', { team: t(teamResults.winner === 'a' ? 'team.a' : 'team.b') })
+    : winners.length === 1
+      ? t('results.winner', { name: winners[0]!.nickname })
+      : t('results.subtitle');
 
   return (
     <div
@@ -35,17 +84,79 @@ export function ResultsScreen({ view, onLeave }: ResultsScreenProps) {
     >
       <Confetti />
       <RoomHeader onLeave={onLeave} />
-      <main className="flex flex-col gap-8 pb-8">
+      <main id="main-content" tabIndex={-1} className="flex flex-col gap-8 pb-8">
         <div className="flex flex-col items-center gap-1 text-center">
           <h1 className="font-display text-title text-fg">{t('results.title')}</h1>
-          <p className="text-body text-fg-secondary">
-            {winners.length === 1
-              ? t('results.winner', { name: winners[0]!.nickname })
-              : t('results.subtitle')}
-          </p>
+          <p className="text-body text-fg-secondary">{subtitle}</p>
+          {teamResults?.tieBreaker === 'avg_guess_time' ? (
+            <p data-testid="team-tiebreaker" className="text-caption text-fg-muted">
+              {t('team.tieBreaker.avg_guess_time')}
+            </p>
+          ) : null}
         </div>
 
-        <Podium ranking={ranking} youId={view.you.id} />
+        {teamResults ? (
+          <section
+            data-testid="team-results"
+            data-winner={teamResults.winner}
+            className="mx-auto grid w-full max-w-2xl gap-4 sm:grid-cols-2"
+          >
+            {(['a', 'b'] as const satisfies readonly Team[]).map((team) => {
+              const isWinner = teamResults.winner === team;
+              const isA = team === 'a';
+              const Icon = isA ? Shield : Flame;
+              const avgMs = teamResults.avgGuessMs[team];
+              return (
+                <Panel
+                  key={team}
+                  data-testid={`team-result-${team}`}
+                  className={cx(
+                    'flex flex-col items-center gap-2 p-5 text-center',
+                    isWinner && 'border-warning',
+                  )}
+                >
+                  <div className="flex items-center gap-2">
+                    {isWinner ? (
+                      <Trophy size={20} strokeWidth={2} className="text-warning" aria-hidden />
+                    ) : null}
+                    <span
+                      className={cx(
+                        'flex items-center gap-1.5 font-display text-heading',
+                        isA ? 'text-info' : 'text-warning',
+                      )}
+                    >
+                      <Icon size={20} strokeWidth={2} aria-hidden />
+                      {t(isA ? 'team.a' : 'team.b')}
+                    </span>
+                  </div>
+                  <span className="font-mono text-title text-fg tabular-nums">
+                    {teamResults.scores[team]}
+                  </span>
+                  {avgMs !== null ? (
+                    <span className="text-caption text-fg-muted">
+                      {t('team.avgGuess', { seconds: formatSeconds(avgMs) })}
+                    </span>
+                  ) : null}
+                </Panel>
+              );
+            })}
+          </section>
+        ) : (
+          <Podium ranking={ranking} youId={view.you.id} />
+        )}
+
+        {awards.length > 0 ? (
+          <section className="mx-auto flex w-full max-w-2xl flex-col gap-3">
+            <h2 className="text-center font-display text-subheading text-fg">
+              {t('results.awardsTitle')}
+            </h2>
+            <ul data-testid="match-awards" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {awards.map((award) => (
+                <AwardCard key={award.id} award={award} />
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <section className="mx-auto flex w-full max-w-xl flex-col gap-4">
           <h2 className="sr-only">{t('results.ranking')}</h2>
@@ -87,6 +198,7 @@ export function ResultsScreen({ view, onLeave }: ResultsScreenProps) {
                       <span className="truncate text-body font-medium text-fg">
                         {entry.nickname}
                       </span>
+                      {entry.team ? <TeamBadge team={entry.team} /> : null}
                       {entry.id === view.you.id ? (
                         <span className="shrink-0 text-caption text-accent-fg">
                           {t('scoreboard.you')}

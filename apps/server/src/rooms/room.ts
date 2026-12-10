@@ -1,3 +1,4 @@
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import {
   createRoomState,
   defaultSettings,
@@ -11,6 +12,10 @@ import {
   type RoomState,
   type ServerMessage,
 } from '@kritzel/shared';
+
+const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 } as const;
+const SCRYPT_KEY_LEN = 32;
+const SCRYPT_SALT_LEN = 16;
 import type { Clock } from '../clock.js';
 import { RoomObserver, type Signal } from '../telemetry/observe.js';
 import { noopTelemetry, type Telemetry } from '../telemetry/telemetry.js';
@@ -39,6 +44,7 @@ export class Room {
   private readonly conns = new Map<string, Connection>();
   private readonly timers = new Map<string, () => void>();
   private disposed = false;
+  private passwordRecord: { salt: Buffer; hash: Buffer } | null = null;
   private readonly telemetry: Telemetry;
   private readonly observer = new RoomObserver();
 
@@ -69,6 +75,52 @@ export class Room {
 
   participantOf(connId: string): string | undefined {
     return this.current.seats.find((seat) => seat.connId === connId)?.id;
+  }
+
+  get hasPassword(): boolean {
+    return this.passwordRecord !== null;
+  }
+
+  /** Whether `sessionToken` belongs to a live, non-banned seat that may bypass lock/password. */
+  canResume(sessionToken: string | undefined): boolean {
+    if (!sessionToken) return false;
+    return this.current.seats.some(
+      (seat) =>
+        seat.token === sessionToken && !this.current.bannedClientIds.includes(seat.clientId),
+    );
+  }
+
+  isBanned(clientId: string): boolean {
+    return this.current.bannedClientIds.includes(clientId);
+  }
+
+  /** Constant-time salted scrypt verification (spec 014, AC-014-15). */
+  verifyPassword(candidate: string): boolean {
+    if (!this.passwordRecord) return true;
+    const derived = scryptSync(candidate, this.passwordRecord.salt, SCRYPT_KEY_LEN, SCRYPT_PARAMS);
+    return (
+      derived.length === this.passwordRecord.hash.length &&
+      timingSafeEqual(derived, this.passwordRecord.hash)
+    );
+  }
+
+  /** Host-only password setter/clearer; hash stays strictly on this Room instance (spec 014). */
+  setPassword(participantId: string, rawPassword: string | null): Signal[] {
+    if (this.disposed) return [];
+    const seat = this.current.seats.find((candidate) => candidate.id === participantId);
+    if (!seat || this.current.hostId !== participantId) {
+      if (seat?.connId) this.conns.get(seat.connId)?.send({ type: 'error', code: 'not_allowed' });
+      return [{ kind: 'rejected', code: 'not_allowed' }];
+    }
+    const normalized = rawPassword === null ? '' : rawPassword.trim();
+    if (normalized.length === 0) {
+      this.passwordRecord = null;
+      return this.dispatch({ type: 'setHasPassword', participantId, hasPassword: false });
+    }
+    const salt = randomBytes(SCRYPT_SALT_LEN);
+    const hash = scryptSync(normalized, salt, SCRYPT_KEY_LEN, SCRYPT_PARAMS);
+    this.passwordRecord = { salt, hash };
+    return this.dispatch({ type: 'setHasPassword', participantId, hasPassword: true });
   }
 
   /**
@@ -154,6 +206,7 @@ export class Room {
   private dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.passwordRecord = null;
     for (const cancel of this.timers.values()) cancel();
     this.timers.clear();
     for (const conn of this.conns.values()) conn.close();

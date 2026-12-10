@@ -1,6 +1,6 @@
 import type { DrawItem, OpLog } from '../drawing.js';
 import type { Avatar } from '../identity.js';
-import type { LikeValue, Phase, Role, Settings, TurnEndReason } from '../protocol.js';
+import type { LikeValue, Phase, Role, Settings, Team, TurnEndReason } from '../protocol.js';
 
 /**
  * Complete state of one room. Owned by the server runtime, changed only by
@@ -17,6 +17,8 @@ export interface Seat {
   nickname: string;
   avatar: Avatar;
   role: Role;
+  /** Team assignment in Team Battle (`null` in classic mode or for spectators). */
+  team: Team | null;
   joinedSeq: number;
   score: number;
   waiting: boolean;
@@ -64,8 +66,19 @@ export interface LeftPlayer {
   id: string;
   nickname: string;
   avatar: Avatar;
+  team: Team | null;
   score: number;
   joinedSeq: number;
+}
+
+export interface GuessRecord {
+  playerId: string;
+  nickname: string;
+  avatar: Avatar;
+  team: Team | null;
+  joinedSeq: number;
+  elapsedMs: number;
+  turnIndex: number;
 }
 
 export interface Game {
@@ -77,13 +90,26 @@ export interface Game {
   usedWords: readonly string[];
   turns: readonly CompletedTurn[];
   leftPlayers: readonly LeftPlayer[];
+  /** Chronological correct guess timings for team tie-breaking and match awards (spec 013). */
+  guessRecords: readonly GuessRecord[];
+  /** Team of the most recent drawer, used to alternate across round boundaries in odd-player games. */
+  lastDrawerTeam: Team | null;
   endAfterTurn: boolean;
+}
+
+export interface PauseState {
+  pausedAt: number;
+  phaseRemainingMs: number;
+  hintRemainingMs: number | null;
 }
 
 export interface RoomState {
   code: string;
   phase: Phase;
   hostId: string | null;
+  locked: boolean;
+  hasPassword: boolean;
+  pause: PauseState | null;
   settings: Settings;
   seats: Seat[];
   bannedClientIds: string[];
@@ -99,6 +125,9 @@ export function createRoomState(code: string, settings: Settings): RoomState {
     code,
     phase: 'lobby',
     hostId: null,
+    locked: false,
+    hasPassword: false,
+    pause: null,
     settings,
     seats: [],
     bannedClientIds: [],
@@ -114,6 +143,7 @@ export function createRoomState(code: string, settings: Settings): RoomState {
 export function cloneRoomState(state: RoomState): RoomState {
   return {
     ...state,
+    pause: state.pause ? { ...state.pause } : null,
     seats: state.seats.map((seat) => ({ ...seat })),
     bannedClientIds: [...state.bannedClientIds],
     game: state.game ? { ...state.game } : null,

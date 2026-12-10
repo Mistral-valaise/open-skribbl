@@ -1,11 +1,12 @@
-import { cleanNickname, type Role } from '@kritzel/shared';
-import { LogIn } from 'lucide-react';
+import { cleanNickname, ROOM_PASSWORD_MAX_LENGTH, type Role } from '@kritzel/shared';
+import { KeyRound, Lock, LogIn } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'wouter';
 import { t } from '../../i18n/index.js';
 import { loadNickname, saveNickname } from '../../store/identity.js';
 import { Button } from '../../ui/Button.js';
 import { CenteredPage } from '../../ui/CenteredPage.js';
+import { TextField } from '../../ui/Field.js';
 import { ICON } from '../../ui/IconButton.js';
 import { Wordmark } from '../../ui/Wordmark.js';
 import { IdentityCard } from './IdentityCard.js';
@@ -15,15 +16,24 @@ interface JoinFormProps {
   code: string;
   /** Why the previous attempt failed, already translated. */
   error?: { title: string; body: string } | null;
-  onJoin: (nickname: string, role: Role) => void;
+  requiresPassword?: boolean;
+  locked?: boolean;
+  onJoin: (nickname: string, role: Role, password?: string) => void;
 }
 
-/** The form a visitor of `/r/<CODE>` fills in to enter the room (spec 001, AC-001-16). */
-export function JoinForm({ code, error, onJoin }: JoinFormProps) {
+/** The form a visitor of `/r/<CODE>` fills in to enter the room (spec 001, AC-001-16, spec 014). */
+export function JoinForm({
+  code,
+  error,
+  requiresPassword = false,
+  locked = false,
+  onJoin,
+}: JoinFormProps) {
   const [avatar, setAvatar] = useStoredAvatar();
   const [nickname, setNickname] = useState(loadNickname);
   const [showNicknameError, setShowNicknameError] = useState(false);
   const [spectator, setSpectator] = useState(false);
+  const [password, setPassword] = useState('');
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -33,7 +43,8 @@ export function JoinForm({ code, error, onJoin }: JoinFormProps) {
       return;
     }
     saveNickname(cleaned);
-    onJoin(cleaned, spectator ? 'spectator' : 'player');
+    const trimmedPassword = password.trim();
+    onJoin(cleaned, spectator ? 'spectator' : 'player', trimmedPassword || undefined);
   };
 
   return (
@@ -56,6 +67,15 @@ export function JoinForm({ code, error, onJoin }: JoinFormProps) {
           <p className="text-label text-fg">{error.title}</p>
           <p className="text-caption text-fg-secondary">{error.body}</p>
         </div>
+      ) : locked ? (
+        <div
+          role="status"
+          data-testid="join-locked-notice"
+          className="flex items-start gap-2.5 rounded-md border border-warning/40 bg-warning/10 px-4 py-3 text-caption text-fg-secondary"
+        >
+          <Lock size={16} strokeWidth={1.75} aria-hidden className="mt-0.5 shrink-0 text-warning" />
+          <span>{t('join.lockedNotice')}</span>
+        </div>
       ) : null}
 
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
@@ -65,8 +85,28 @@ export function JoinForm({ code, error, onJoin }: JoinFormProps) {
           nickname={nickname}
           onNicknameChange={setNickname}
           showError={showNicknameError}
-          autoFocus
+          autoFocus={!requiresPassword}
         />
+        {requiresPassword ? (
+          <div className="rounded-lg border border-line bg-surface-raised p-4">
+            <TextField
+              label={t('join.password')}
+              type="password"
+              name="roomPassword"
+              autoComplete="off"
+              maxLength={ROOM_PASSWORD_MAX_LENGTH}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder={t('join.passwordPlaceholder')}
+              data-testid="join-password"
+              autoFocus={Boolean(cleanNickname(nickname))}
+            />
+            <p className="mt-1.5 flex items-center gap-1.5 text-caption text-fg-muted">
+              <KeyRound size={14} strokeWidth={1.75} aria-hidden />
+              {t('join.passwordHint')}
+            </p>
+          </div>
+        ) : null}
         <label className="flex cursor-pointer items-start gap-3 rounded-md px-1 py-1">
           <input
             type="checkbox"

@@ -1,7 +1,7 @@
-import { RUM, rumReportSchema, type ClientConfig } from '@kritzel/shared';
+import { HTTP_RATE_LIMITS, RUM, rumReportSchema, type ClientConfig } from '@kritzel/shared';
 import type { FastifyInstance } from 'fastify';
 import type { Clock } from '../clock.js';
-import { TokenBucket } from '../rateLimit.js';
+import { BoundedBucketMap } from '../rateLimit.js';
 import { SPANS } from './contract.js';
 import type { Telemetry } from './telemetry.js';
 import { parseTraceparent } from './traceparent.js';
@@ -19,19 +19,18 @@ export function registerRum(
   server.get('/api/config', async (): Promise<ClientConfig> => ({ rum: enabled }));
   if (!enabled) return;
 
-  const buckets = new Map<string, TokenBucket>();
+  const buckets = new BoundedBucketMap({
+    burst: RUM.reportsPerMinute,
+    perSecond: RUM.reportsPerMinute / 60,
+    maxEntries: HTTP_RATE_LIMITS.maxBuckets,
+    ttlMs: HTTP_RATE_LIMITS.bucketTtlMs,
+  });
   const refused = (reason: 'rate_limited' | 'invalid_report') =>
     telemetry.count('rumEvents', { 'kritzel.outcome': 'rejected', 'kritzel.reason': reason });
 
   server.post('/api/telemetry', { bodyLimit: RUM.maxBytes }, async (request, reply) => {
     const now = clock.now();
-    let bucket = buckets.get(request.ip);
-    if (!bucket) {
-      if (buckets.size > 10_000) buckets.clear();
-      bucket = new TokenBucket(RUM.reportsPerMinute, RUM.reportsPerMinute / 60, now);
-      buckets.set(request.ip, bucket);
-    }
-    if (!bucket.take(now)) {
+    if (!buckets.take(request.ip, now)) {
       refused('rate_limited');
       telemetry.count('rateLimitHits', { 'kritzel.scope': 'telemetry' });
       return reply.code(429).send({ error: 'rate_limited' });

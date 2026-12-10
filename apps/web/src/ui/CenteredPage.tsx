@@ -20,7 +20,11 @@ export function CenteredPage({ children, footer, className }: CenteredPageProps)
       <header className="flex w-full justify-end">
         <ShellControls />
       </header>
-      <main className={cx('my-auto flex w-full max-w-120 flex-col gap-6 py-6', className)}>
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className={cx('my-auto flex w-full max-w-120 flex-col gap-6 py-6', className)}
+      >
         {children}
       </main>
       <footer className="flex flex-col items-center gap-1 pt-4 text-center text-caption text-fg-muted">

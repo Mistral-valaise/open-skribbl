@@ -309,7 +309,11 @@ export function SoloRunView({ run, now, dispatch, onLeave }: SoloRunViewProps) {
           onLeave={onLeave}
         />
       )}
-      <main className="flex min-h-0 flex-1 flex-col gap-2 pb-2 typing:gap-1 typing:pb-1 sm:grid sm:grid-rows-[auto_minmax(13rem,1fr)] sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1fr)_20rem] xl:grid-rows-[minmax(0,1fr)]">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex min-h-0 flex-1 flex-col gap-2 pb-2 typing:gap-1 typing:pb-1 sm:grid sm:grid-rows-[auto_minmax(13rem,1fr)] sm:gap-4 sm:p-4 xl:grid-cols-[minmax(0,1fr)_20rem] xl:grid-rows-[minmax(0,1fr)]"
+      >
         <h1 className="sr-only">{t('solo.title')}</h1>
         <section className="stage stage-width flex min-w-0 flex-col items-center gap-1 justify-self-center sm:gap-3">
           <div className="stage-frame stage-fit relative shrink-0 overflow-hidden bg-paper shadow-lg ring-1 ring-line sm:rounded-lg">

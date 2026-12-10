@@ -372,4 +372,14 @@ describe('release preparation helpers (spec 017)', () => {
     expect(settingsScript).toContain('default_workflow_permissions=read');
     expect(settingsScript).toContain('can_approve_pull_request_reviews=true');
   });
+
+  it('AC-017-34: web Vite config resolves __APP_VERSION__ from KRITZEL_VERSION or root package.json', () => {
+    const viteConfig = readFileSync(`${root}apps/web/vite.config.ts`, 'utf8');
+    const serverBuild = readFileSync(`${root}apps/server/build.mjs`, 'utf8');
+    expect(viteConfig).toContain('process.env.KRITZEL_VERSION');
+    expect(viteConfig).toContain("'../../package.json'");
+    expect(viteConfig).not.toContain("'./package.json'");
+    expect(serverBuild).toContain('process.env.KRITZEL_VERSION');
+    expect(serverBuild).toContain("'../../package.json'");
+  });
 });

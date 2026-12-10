@@ -3,6 +3,7 @@ import {
   MUTED_STORAGE_KEY,
   SOUND_EVENTS,
   SoundPlayer,
+  VOLUME_STORAGE_KEY,
   type AudioOutput,
   type SoundStorage,
 } from './soundPlayer.js';
@@ -10,10 +11,11 @@ import {
 /** A stand-in for `AudioContext` that records what would sound. */
 function fakeAudio() {
   const started: { frequency: number; from: number; until: number }[] = [];
+  const gains: number[] = [];
   let created = 0;
   const param = (onSet?: (value: number) => void) => ({
     setValueAtTime: (value: number) => onSet?.(value),
-    linearRampToValueAtTime: () => undefined,
+    linearRampToValueAtTime: (value: number) => onSet?.(value),
   });
   const create = (): AudioOutput => {
     created += 1;
@@ -21,7 +23,7 @@ function fakeAudio() {
       currentTime: 2,
       destination: {},
       state: 'running',
-      createGain: () => ({ gain: param(), connect: () => undefined }),
+      createGain: () => ({ gain: param((value) => gains.push(value)), connect: () => undefined }),
       createOscillator: () => {
         const tone = { frequency: 0, from: 0, until: 0 };
         return {
@@ -37,7 +39,7 @@ function fakeAudio() {
       },
     };
   };
-  return { create, started, contexts: () => created };
+  return { create, started, gains, contexts: () => created };
 }
 
 function memoryStorage(): SoundStorage & { values: Map<string, string> } {
@@ -50,8 +52,9 @@ function memoryStorage(): SoundStorage & { values: Map<string, string> } {
 }
 
 describe('SoundPlayer', () => {
-  it('AC-011-04: each of the seven sound events plays its effect when unmuted', () => {
-    expect(SOUND_EVENTS).toHaveLength(7);
+  it('AC-011-04, AC-013-10: each of the eight sound events (including closeGuess) plays its distinct effect when unmuted', () => {
+    expect(SOUND_EVENTS).toHaveLength(8);
+    expect(SOUND_EVENTS).toContain('closeGuess');
     const signatures = new Set<string>();
     for (const event of SOUND_EVENTS) {
       const audio = fakeAudio();
@@ -68,8 +71,38 @@ describe('SoundPlayer', () => {
       }
       signatures.add(audio.started.map((tone) => `${tone.frequency}@${tone.from}`).join(','));
     }
-    // Seven events, seven different effects.
-    expect(signatures.size).toBe(7);
+    // Eight events, eight different effects.
+    expect(signatures.size).toBe(8);
+  });
+
+  it('AC-013-10: master volume persists in storage, clamps to 0..1, scales gain, and silences at 0', () => {
+    const storage = memoryStorage();
+    const audioFull = fakeAudio();
+    const full = new SoundPlayer(audioFull.create, storage);
+    expect(full.volume).toBe(1);
+    full.unlock();
+    expect(full.play('closeGuess')).toBe(true);
+    const fullPeak = Math.max(...audioFull.gains);
+
+    full.setVolume(0.5);
+    expect(full.volume).toBe(0.5);
+    expect(storage.values.get(VOLUME_STORAGE_KEY)).toBe('0.5');
+
+    const audioHalf = fakeAudio();
+    const reloaded = new SoundPlayer(audioHalf.create, storage);
+    expect(reloaded.volume).toBe(0.5);
+    reloaded.unlock();
+    expect(reloaded.play('closeGuess')).toBe(true);
+    const halfPeak = Math.max(...audioHalf.gains);
+    expect(halfPeak).toBeCloseTo(fullPeak / 2, 5);
+
+    reloaded.setVolume(0);
+    expect(reloaded.play('closeGuess')).toBe(false);
+
+    reloaded.setVolume(2.5);
+    expect(reloaded.volume).toBe(1);
+    reloaded.setVolume(-0.4);
+    expect(reloaded.volume).toBe(0);
   });
 
   it('AC-011-04: no event plays while muted', () => {

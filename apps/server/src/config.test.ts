@@ -8,6 +8,13 @@ describe('configuration (spec 012)', () => {
       host: '0.0.0.0',
       maxRooms: 500,
       trustProxy: false,
+      allowedOrigins: [],
+      allowAbsentOrigin: true,
+      maxWsConnections: 2000,
+      maxWsConnectionsPerIp: 32,
+      preJoinTimeoutMs: 10_000,
+      heartbeatIntervalMs: 30_000,
+      maxBufferedBytes: 1_048_576,
       logLevel: 'info',
       telemetry: null,
       rum: false,
@@ -104,5 +111,46 @@ describe('telemetry configuration (spec 015)', () => {
       metricIntervalMs: 5000,
       sampler: { parentBased: false, ratio: 0.25 },
     });
+  });
+});
+
+describe('security and resilience configuration (spec 014)', () => {
+  it('AC-014-01: ALLOWED_ORIGINS parses valid origins and defaults ALLOW_ABSENT_ORIGIN to strict false', () => {
+    const cfg = loadConfig({
+      ALLOWED_ORIGINS: 'https://kritzel.example.com, http://localhost:5173',
+    });
+    expect(cfg.allowedOrigins).toEqual(['https://kritzel.example.com', 'http://localhost:5173']);
+    expect(cfg.allowAbsentOrigin).toBe(false);
+
+    const explicit = loadConfig({
+      ALLOWED_ORIGINS: 'https://kritzel.example.com',
+      ALLOW_ABSENT_ORIGIN: 'true',
+    });
+    expect(explicit.allowAbsentOrigin).toBe(true);
+
+    const strictNoList = loadConfig({ ALLOW_ABSENT_ORIGIN: 'false' });
+    expect(strictNoList.allowedOrigins).toEqual([]);
+    expect(strictNoList.allowAbsentOrigin).toBe(false);
+  });
+
+  it('AC-014-01, AC-014-03: rejects malformed security configuration values and names the variable', () => {
+    for (const bad of [
+      'not-a-url',
+      'https://kritzel.example.com/path',
+      'https://kritzel.example.com/',
+      'https://kritzel.example.com?a=1',
+      'ftp://kritzel.example.com',
+      'https://user:pass@kritzel.example.com',
+    ]) {
+      expect(() => loadConfig({ ALLOWED_ORIGINS: bad }), bad).toThrow(/ALLOWED_ORIGINS/);
+    }
+    expect(() => loadConfig({ ALLOW_ABSENT_ORIGIN: 'yes' })).toThrow(/ALLOW_ABSENT_ORIGIN/);
+    expect(() => loadConfig({ MAX_WS_CONNECTIONS: '0' })).toThrow(/MAX_WS_CONNECTIONS/);
+    expect(() => loadConfig({ MAX_WS_CONNECTIONS_PER_IP: '0' })).toThrow(
+      /MAX_WS_CONNECTIONS_PER_IP/,
+    );
+    expect(() => loadConfig({ PRE_JOIN_TIMEOUT_MS: '100' })).toThrow(/PRE_JOIN_TIMEOUT_MS/);
+    expect(() => loadConfig({ HEARTBEAT_INTERVAL_MS: '100' })).toThrow(/HEARTBEAT_INTERVAL_MS/);
+    expect(() => loadConfig({ MAX_BUFFERED_BYTES: '100' })).toThrow(/MAX_BUFFERED_BYTES/);
   });
 });

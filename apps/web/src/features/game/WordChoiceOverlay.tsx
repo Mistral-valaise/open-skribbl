@@ -3,9 +3,10 @@ import { useEffect, useRef } from 'react';
 import { t } from '../../i18n/index.js';
 import { useRoomStore } from '../../store/roomStore.js';
 import { send } from '../../store/session.js';
+import { useFocusTrap } from '../../ui/useFocusTrap.js';
 import { useRemaining } from './useRemaining.js';
 
-/** The drawer's word choices: large buttons and a countdown bar (DESIGN §9). */
+/** The drawer's word choices: large buttons, focus trap and countdown bar (DESIGN §9, AC-013-10). */
 export function WordChoiceOverlay({ words }: { words: readonly string[] }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const connected = useRoomStore((state) => state.status === 'joined');
@@ -20,6 +21,9 @@ export function WordChoiceOverlay({ words }: { words: readonly string[] }) {
       focused.value.length > 0;
     if (!typing) panelRef.current?.focus();
   }, []);
+
+  useFocusTrap(panelRef, true, { autoFocus: false, restoreFocus: true });
+
   const remaining = useRemaining();
   const share = Math.min(1, remaining / TIMING.choosingMs);
 
@@ -27,7 +31,8 @@ export function WordChoiceOverlay({ words }: { words: readonly string[] }) {
     <div className="absolute inset-0 grid animate-fade-in place-items-center overflow-y-auto bg-scrim p-3 backdrop-blur-sm">
       <div
         ref={panelRef}
-        role="group"
+        role="dialog"
+        aria-modal="true"
         tabIndex={-1}
         aria-label={t('game.chooseWord')}
         className="flex w-full max-w-lg animate-overlay flex-col gap-3 rounded-xl border border-line bg-surface-raised p-4 shadow-lg sm:gap-4 sm:p-6"

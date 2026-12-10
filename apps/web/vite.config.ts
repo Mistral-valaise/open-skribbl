@@ -8,9 +8,14 @@ import { defineConfig, type Plugin } from 'vite';
 /** Where the dev server forwards `/api` and `/ws`; the built app is served by the server itself. */
 const serverUrl = process.env.KRITZEL_SERVER_URL ?? 'http://localhost:3000';
 
-const { version } = JSON.parse(
-  readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
-) as { version: string };
+// Set by the image build; falls back to the workspace version (matches apps/server/build.mjs).
+const version =
+  process.env.KRITZEL_VERSION ||
+  (
+    JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+      version: string;
+    }
+  ).version;
 
 /**
  * Serves the solo dataset under `/content/solo/` (spec 009): straight from

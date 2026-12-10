@@ -641,7 +641,15 @@ describe('security checks (spec 017)', () => {
   it('AC-017-22: Dependabot watches npm, GitHub Actions and Docker every week', () => {
     const config = parse(read('.github/dependabot.yml')) as {
       version: number;
-      updates: { 'package-ecosystem': string; directory: string; schedule: { interval: string } }[];
+      updates: {
+        'package-ecosystem': string;
+        directory?: string;
+        directories?: string[];
+        schedule: { interval: string };
+        cooldown?: { 'default-days': number; 'semver-major-days': number };
+        'commit-message'?: { prefix: string; include?: string };
+        ignore?: { 'dependency-name': string; 'update-types': string[] }[];
+      }[];
     };
     expect(config.version).toBe(2);
     expect(config.updates.map((update) => update['package-ecosystem']).sort()).toEqual([
@@ -650,9 +658,25 @@ describe('security checks (spec 017)', () => {
       'npm',
     ]);
     for (const update of config.updates) {
-      expect(update.directory).toBe('/');
+      const dirs = update.directories ?? (update.directory ? [update.directory] : []);
+      expect(dirs).toContain('/');
       expect(update.schedule.interval).toBe('weekly');
+      expect(update.cooldown).toEqual({ 'default-days': 7, 'semver-major-days': 30 });
+      expect(update['commit-message']?.include).toBe('scope');
     }
+    const npm = config.updates.find((u) => u['package-ecosystem'] === 'npm')!;
+    expect(npm['commit-message']?.prefix).toBe('chore');
+    expect(npm.ignore).toContainEqual({
+      'dependency-name': '@types/node',
+      'update-types': ['version-update:semver-major'],
+    });
+    const actions = config.updates.find((u) => u['package-ecosystem'] === 'github-actions')!;
+    expect(actions['commit-message']?.prefix).toBe('ci');
+    expect(actions.directories).toContain('/.github/actions/setup-node-pnpm');
+    const docker = config.updates.find((u) => u['package-ecosystem'] === 'docker')!;
+    expect(docker['commit-message']?.prefix).toBe('chore');
+    // security.yml reuses the shared setup-node-pnpm composite action instead of duplicating pins.
+    expect(uses(security.jobs.audit!)).toContain('./.github/actions/setup-node-pnpm');
   });
 
   it('AC-017-23: SECURITY.md says how to report privately and what is supported', () => {

@@ -6,6 +6,11 @@ import {
   KeyRound,
   LogIn,
   LogOut,
+  Pause,
+  Play,
+  RotateCcw,
+  Shuffle,
+  SkipForward,
   Sparkles,
   UserMinus,
   type LucideIcon,
@@ -22,9 +27,14 @@ const SYSTEM_STYLE: Record<SystemMessageKey, { icon: LucideIcon; tone: string }>
   left: { icon: LogOut, tone: 'text-fg-muted' },
   guessed: { icon: Check, tone: 'bg-success/10 text-success' },
   turn_ended: { icon: Flag, tone: 'text-info' },
+  turn_skipped: { icon: SkipForward, tone: 'text-warning' },
   drawer_left: { icon: LogOut, tone: 'text-danger' },
   new_host: { icon: Crown, tone: 'text-warning' },
   kicked: { icon: UserMinus, tone: 'text-danger' },
+  game_paused: { icon: Pause, tone: 'text-warning' },
+  game_resumed: { icon: Play, tone: 'text-success' },
+  returned_to_lobby: { icon: RotateCcw, tone: 'text-info' },
+  teams_shuffled: { icon: Shuffle, tone: 'text-info' },
 };
 
 interface ChatLineProps {

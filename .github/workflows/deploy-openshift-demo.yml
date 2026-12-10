@@ -64,7 +64,7 @@ jobs:
        github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       contents: read
       actions: read
@@ -75,7 +75,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
           fetch-depth: 0
       - name: Resolve the commit and require it to be on main
         id: commit
@@ -83,6 +82,7 @@ jobs:
           REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.workflow_run.head_sha }}
         run: |
           set -euo pipefail
+          git fetch --no-tags origin main
           if ! sha="$(git rev-parse --verify --quiet "${REQUESTED}^{commit}" || git rev-parse --verify --quiet "origin/${REQUESTED}^{commit}")"; then
             echo "::error::'${REQUESTED}' is not a commit of this repository."
             exit 1
@@ -98,14 +98,16 @@ jobs:
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
           set -euo pipefail
-          conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${SHA}&event=push&per_page=1" --jq '.workflow_runs[0].conclusion // "none"')"
-          if [ "$conclusion" != "success" ]; then
-            echo "::error::CI for $SHA is '$conclusion', not 'success'. Deploy a commit whose CI run on main passed."
-            exit 1
-          fi
+          node deploy/scripts/wait-for-workflow.mjs \
+            --repo "$GITHUB_REPOSITORY" \
+            --workflow ci.yml \
+            --sha "$SHA" \
+            --event push \
+            --timeout-sec 900
       - name: Resolve the image digest
         id: image
         env:
+          GH_TOKEN: ${{ github.token }}
           GIVEN: ${{ github.event_name == 'workflow_dispatch' && inputs.image_digest || '' }}
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
@@ -113,6 +115,13 @@ jobs:
           if [ -n "$GIVEN" ]; then
             digest="$GIVEN"
           else
+            # Wait for the Release workflow on main if it is still pushing sha-<commit>.
+            node deploy/scripts/wait-for-workflow.mjs \
+              --repo "$GITHUB_REPOSITORY" \
+              --workflow release.yml \
+              --sha "$SHA" \
+              --event push \
+              --timeout-sec 900
             # The release workflow tags every commit of main as sha-<commit>.
             if ! digest="$(docker buildx imagetools inspect "${IMAGE_REPOSITORY}:sha-${SHA}" --format '{{.Manifest.Digest}}')"; then
               echo "::error::No image ${IMAGE_REPOSITORY}:sha-${SHA}. Wait for the Release workflow of this commit, or make the package public or pass image_digest."

@@ -2,6 +2,13 @@
 
 Notable changes to Kritzel, newest first. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). A release is the image `ghcr.io/mistral-valaise/open-skribbl:<version>`; [`docs/HOSTING.md`](docs/HOSTING.md) explains the tags.
 
+## [1.1.1] - 2026-12-10
+
+### Fixed
+
+- **docker**: update node:22-alpine digest to Alpine 3.25.0 to patch 7 HIGH CVEs ([#29](https://github.com/Mistral-valaise/open-skribbl/pull/29))
+- **ci**: wait for in-progress CI and Release runs in OpenShift demo guard ([#28](https://github.com/Mistral-valaise/open-skribbl/pull/28))
+
 ## [1.1.0] - 2026-12-10
 
 ### Added
@@ -51,5 +58,6 @@ The first release: the complete game, a way to host it in one command, and a rel
 
 - Created by [Mistral N](https://mistraln.de/). The interface names its author in the footer of the home, join and solo screens.
 
+[1.1.1]: https://github.com/Mistral-valaise/open-skribbl/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Mistral-valaise/open-skribbl/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Mistral-valaise/open-skribbl/releases/tag/v1.0.0

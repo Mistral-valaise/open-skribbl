@@ -4,6 +4,7 @@ import { WS_LIMITS } from '@kritzel/shared';
 /** Environment configuration (specs 012, 014 and 015). Every variable is optional. */
 export interface Config {
   port: number;
+  adminPort: number;
   host: string;
   maxRooms: number;
   /** `true` believes every forwarded address; a list only those sent by these proxies. */
@@ -194,6 +195,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const defaultAbsent = origins.length === 0 ? 'true' : 'false';
   return {
     port: integer(env, 'PORT', 3000, 0, 65535),
+    adminPort: integer(env, 'ADMIN_PORT', 0, 0, 65535),
     host: env.HOST || '0.0.0.0',
     maxRooms: integer(env, 'MAX_ROOMS', 500, 1, 100_000),
     trustProxy: proxyTrust(env),

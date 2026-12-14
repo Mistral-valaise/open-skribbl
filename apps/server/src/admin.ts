@@ -1,0 +1,28 @@
+import Fastify, { type FastifyInstance } from 'fastify';
+import type { RoomRegistry } from './rooms/registry.js';
+
+/**
+ * Internal-only rollout control server (spec 012, AC-012-16 & AC-012-17).
+ * Bound to `ADMIN_PORT` and isolated from public ingress by NetworkPolicy.
+ */
+export function createAdminServer(registry: RoomRegistry): FastifyInstance {
+  const admin = Fastify({ bodyLimit: 1024 });
+
+  admin.addHook('onSend', async (_request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+  });
+
+  admin.get('/internal/drain', async () => registry.drainStatus());
+
+  admin.post('/internal/drain/lock', async (request) => {
+    const body = (request.body ?? {}) as { ttlMs?: unknown; reason?: unknown };
+    return registry.lockDrain({
+      ttlMs: typeof body.ttlMs === 'number' ? body.ttlMs : undefined,
+      reason: typeof body.reason === 'string' ? body.reason : undefined,
+    });
+  });
+
+  admin.post('/internal/drain/unlock', async () => registry.unlockDrain());
+
+  return admin;
+}

@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import {
   bumpSemver,
+  calculateBump,
   checkVersionSync,
   draftChangelogSection,
   insertChangelogSection,
@@ -342,7 +343,7 @@ describe('release preparation helpers (spec 017)', () => {
       };
     };
     expect(workflow.name).toBe('Prepare Release');
-    expect(workflow.on.workflow_dispatch.inputs.bump?.default).toBe('patch');
+    expect(workflow.on.workflow_dispatch.inputs.bump?.default).toBe('auto');
     expect(workflow.on.workflow_dispatch.inputs.version?.type).toBe('string');
     expect(workflow.permissions).toEqual({ contents: 'read' });
     expect(workflow.concurrency).toEqual({
@@ -381,5 +382,37 @@ describe('release preparation helpers (spec 017)', () => {
     expect(viteConfig).not.toContain("'./package.json'");
     expect(serverBuild).toContain('process.env.KRITZEL_VERSION');
     expect(serverBuild).toContain("'../../package.json'");
+  });
+
+  it('AC-017-35: calculateBump maps fix->patch, feat->minor, breaking->major and skips pure docs/test/ci', () => {
+    expect(
+      calculateBump(['docs: clarify README', 'test: add unit test', 'ci: update cache'], '1.1.1'),
+    ).toEqual({ release: false, bump: 'none', nextVersion: '1.1.1' });
+
+    expect(calculateBump(['docs: typo', 'fix(ws): prevent reconnect race'], '1.1.1')).toEqual({
+      release: true,
+      bump: 'patch',
+      nextVersion: '1.1.2',
+    });
+
+    expect(calculateBump(['fix: tiny', 'feat(drain): add internal drain lock'], '1.1.1')).toEqual({
+      release: true,
+      bump: 'minor',
+      nextVersion: '1.2.0',
+    });
+
+    expect(calculateBump(['feat!: change wire protocol'], '1.1.1')).toEqual({
+      release: true,
+      bump: 'major',
+      nextVersion: '2.0.0',
+    });
+
+    expect(
+      calculateBump(['fix: harden auth\n\nBREAKING CHANGE: drop legacy token'], '1.1.1'),
+    ).toEqual({
+      release: true,
+      bump: 'major',
+      nextVersion: '2.0.0',
+    });
   });
 });

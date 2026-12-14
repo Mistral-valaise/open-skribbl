@@ -288,6 +288,7 @@ export const en = {
   'error.room_not_found': 'This room no longer exists.',
   'error.room_full': 'This room is full.',
   'error.server_full': 'The server is full right now. Try again later.',
+  'error.server_draining': 'A short update is in progress. New rooms will open again soon.',
   'error.kicked': 'You were removed from this room.',
   'error.replaced': 'You opened this room somewhere else.',
   'error.invalid_nickname': 'That nickname does not work.',

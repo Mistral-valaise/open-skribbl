@@ -68,6 +68,7 @@ export const LABEL_VALUES = {
     'room_not_found',
     'room_full',
     'server_full',
+    'server_draining',
     'kicked',
     'replaced',
     'invalid_nickname',

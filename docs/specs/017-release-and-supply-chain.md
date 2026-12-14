@@ -158,6 +158,8 @@ Dependabot proposes updates every week for npm packages, GitHub Actions and the 
 - **AC-017-32** OpenSSF Scorecard runs on pushes to `main` and weekly with a pinned `ossf/scorecard-action`, uploads SARIF results, publishes results, and `README.md` displays the Scorecard badge.
 - **AC-017-33** Both stages of `Dockerfile` pin the base image by `sha256` digest.
 - **AC-017-34** `prepare-release.yml` (`workflow_dispatch`) and `scripts/release-prepare.mjs` bump `package.json` and the Helm `Chart.yaml` files and draft `CHANGELOG.md`; CI verifies `package.json` version matches `Chart.yaml` `appVersion`.
+- **AC-017-35** `scripts/release-prepare.mjs --bump auto` calculates SemVer bumps from Conventional Commits (`fix` → patch, `feat` → minor, breaking → major), skips pure `docs`/`test`/`ci` changes, and rejects duplicate runs cleanly.
+- **AC-017-36** Tag releases in `release.yml` verify anonymous pull by digest before creating the GitHub Release.
 
 ## Out of scope
 

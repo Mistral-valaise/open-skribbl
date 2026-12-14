@@ -4,11 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: SemVer bump kind (ignored if explicit version is provided)
+        description: SemVer bump kind (auto calculates from Conventional Commits; ignored if explicit version is provided)
         type: choice
         required: true
-        default: patch
+        default: auto
         options:
+          - auto
           - patch
           - minor
           - major
@@ -67,9 +68,11 @@ jobs:
         run: helm dependency build deploy/helm/kritzel-observability
 
       - name: Run full verification checks
+        if: steps.prepare.outputs.release != 'false'
         run: pnpm check
 
       - name: Commit, push release branch, and open pull request
+        if: steps.prepare.outputs.release != 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.prepare.outputs.version }}

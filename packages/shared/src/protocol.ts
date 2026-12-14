@@ -130,6 +130,7 @@ export type ErrorCode =
   | 'password_required'
   | 'wrong_password'
   | 'server_full'
+  | 'server_draining'
   | 'kicked'
   | 'replaced'
   | 'invalid_nickname'

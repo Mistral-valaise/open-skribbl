@@ -52,6 +52,15 @@ game:
 service:
   port: 3000
 
+# Optional Argo CD PreSync drain gate (spec 012, AC-012-16/17).
+# Keeps existing rooms, spectators, 60s seat reservations, and 5m empty-room
+# retention uninterrupted while blocking new rooms before a single-replica swap.
+drainGate:
+  enabled: false
+  adminPort: 9091
+  timeoutSeconds: 1800
+  pollIntervalSeconds: 5
+
 # Telemetry of the game (spec 015). Off when `otlpEndpoint` is empty; set to an
 # OTLP/HTTP collector endpoint (for example http://kritzel-obs-opentelemetry-collector:4318).
 telemetry:

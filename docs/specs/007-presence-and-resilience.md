@@ -45,7 +45,7 @@ Real games have flaky Wi-Fi, late colleagues and people who only want to watch. 
 
 ### Spectators
 
-- The role is chosen when joining and cannot be changed without leaving and rejoining.
+- The role is chosen when joining. In the lobby, participants can switch between player and spectator without rejoining, subject to capacity limits (spec 013); roles cannot change during a game.
 - Spectators receive snapshots with the mask during drawing, never the word before turn end.
 - Spectators can send reactions (spec 008), cannot like.
 
@@ -81,4 +81,4 @@ Real games have flaky Wi-Fi, late colleagues and people who only want to watch. 
 
 ## Out of scope
 
-Switching between player and spectator without rejoining, resuming after a server restart, moving a seat to another device.
+Switching between player and spectator during a game, resuming after a server restart, moving a seat to another device.

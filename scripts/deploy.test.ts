@@ -39,9 +39,21 @@ case "$1 $2" in
   "auth can-i")
     if [ "$FAKE_OC" = permission ] && [ "$4" = routes.route.openshift.io ]; then echo no; else echo yes; fi ;;
   "get pods")
+    if [ "$FAKE_OC" = pods-denied ]; then echo Forbidden >&2; exit 1; fi
+    if [ "$FAKE_OC" = pods-invalid ]; then echo '{"items":{}}'; exit 0; fi
+    if [ "$FAKE_OC" = pods-item-invalid ]; then echo '{"items":[{"status":{"phase":"Running"}}]}'; exit 0; fi
     echo '{"items":[]}' ;;
   "get resourcequota")
+    if [ "$FAKE_OC" = quota-denied ]; then echo Forbidden >&2; exit 1; fi
+    if [ "$FAKE_OC" = quota-invalid ]; then echo '{"items":{}}'; exit 0; fi
+    if [ "$FAKE_OC" = quota-item-invalid ]; then echo '{"items":[{}]}'; exit 0; fi
+    if [ "$FAKE_OC" = quota-quantity-invalid ]; then echo '{"items":[{"metadata":{"name":"bad"},"status":{"hard":{"requests.cpu":"nonsense"}}}]}'; exit 0; fi
     if [ "$FAKE_OC" = quota ]; then cpu=500m; else cpu=3; fi
+    case "$FAKE_OC" in
+      quota-nano) cpu=3000000000n ;;
+      quota-micro) cpu=3000000u ;;
+      quota-exponent) cpu=3e0 ;;
+    esac
     cat <<JSON
 {"items":[
  {"metadata":{"name":"compute-build"},"spec":{"scopes":["Terminating"]},
@@ -56,6 +68,10 @@ case "$1 $2" in
 JSON
     ;;
   "get limitrange")
+    if [ "$FAKE_OC" = limits-denied ]; then echo Forbidden >&2; exit 1; fi
+    if [ "$FAKE_OC" = limits-invalid ]; then echo 'not json'; exit 0; fi
+    if [ "$FAKE_OC" = limits-item-invalid ]; then echo '{"items":[{}]}'; exit 0; fi
+    if [ "$FAKE_OC" = limits-quantity-invalid ]; then echo '{"items":[{"spec":{"limits":[{"type":"Container","max":{"cpu":"NaN"}}]}}]}'; exit 0; fi
     echo '{"items":[{"spec":{"limits":[{"type":"Container","default":{"cpu":"1","memory":"1000Mi"}}]}}]}' ;;
   *)
     echo "unexpected oc call: $*" >&2; exit 64 ;;
@@ -96,7 +112,13 @@ writeFileSync(manifests, `${obsRendered.stdout}\n---\n${rendered.stdout}`);
 function preflight(scenario: string, ...extra: string[]) {
   const result = spawnSync(
     'node',
-    ['deploy/scripts/preflight.mjs', '--namespace', 'demo-dev', '--manifests', manifests, ...extra],
+    [
+      'deploy/scripts/preflight.mjs',
+      '--namespace',
+      'demo-dev',
+      ...(extra.includes('--manifests') ? [] : ['--manifests', manifests]),
+      ...extra,
+    ],
     {
       cwd: root,
       encoding: 'utf8',
@@ -107,6 +129,61 @@ function preflight(scenario: string, ...extra: string[]) {
 }
 
 describe('preflight (spec 016)', () => {
+  it.each(['quota-nano', 'quota-micro', 'quota-exponent'])(
+    'AC-016-30: accepts valid Kubernetes quantity notation (%s)',
+    (scenario) => {
+      const result = preflight(scenario);
+      expect(result.status, result.output).toBe(0);
+      expect(result.output).toContain('requests 925m CPU');
+    },
+  );
+
+  it.each([
+    ['pods-denied', 'pods'],
+    ['pods-invalid', 'pods'],
+    ['pods-item-invalid', 'pods'],
+    ['quota-denied', 'resourcequota'],
+    ['quota-invalid', 'resourcequota'],
+    ['quota-item-invalid', 'resourcequota'],
+    ['quota-quantity-invalid', 'resourcequota'],
+    ['limits-denied', 'limitrange'],
+    ['limits-invalid', 'limitrange'],
+    ['limits-item-invalid', 'limitrange'],
+    ['limits-quantity-invalid', 'limitrange'],
+  ])('AC-016-30: refuses an incomplete cluster read (%s)', (scenario, resource) => {
+    const result = preflight(scenario);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain(`cannot read ${resource}`);
+    expect(result.output).toContain('What to do:');
+    expect(result.output).not.toContain('Preflight passed');
+  });
+
+  it.each([
+    ['empty', ''],
+    ['comments', '# helm rendering failed\n---\n'],
+    ['invalid', 'spec: ['],
+    ['no-workloads', 'apiVersion: v1\nkind: Service\nmetadata: {name: demo}\n'],
+    [
+      'invalid-workload',
+      'kind: Deployment\nmetadata: {name: demo}\nspec: {template: {spec: {containers: []}}}\n',
+    ],
+  ])('AC-016-30: refuses unusable manifest input (%s)', (name, yaml) => {
+    const path = join(fakeBin, `${name}.yaml`);
+    writeFileSync(path, yaml);
+    const result = preflight('ok', '--manifests', path);
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('cannot check manifests');
+    expect(result.output).toContain('What to do:');
+    expect(result.output).not.toContain('Preflight passed');
+  });
+
+  it('AC-016-30: explains an unreadable manifest file', () => {
+    const result = preflight('ok', '--manifests', join(fakeBin, 'missing.yaml'));
+    expect(result.status).toBe(1);
+    expect(result.output).toContain('cannot check manifests');
+    expect(result.output).toContain('What to do:');
+  });
+
   it('AC-016-19: passes when login, namespace, permissions and quota hold', () => {
     expect(obsRendered.status, obsRendered.stderr).toBe(0);
     expect(rendered.status, rendered.stderr).toBe(0);

@@ -13,6 +13,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { parseAllDocuments } from 'yaml';
+import { z } from 'zod';
 
 const manifestsPaths = [];
 const args = new Map();
@@ -59,27 +60,100 @@ function oc(...command) {
   return { ok: result.status === 0, out: result.stdout.trim(), err: result.stderr.trim() };
 }
 
+/** An unavailable or malformed list is not evidence that no restrictions exist. */
+function readList(resource, ...options) {
+  const result = oc('get', resource, '--namespace', namespace, ...options, '--output', 'json');
+  if (result.ok) {
+    try {
+      return z.object({ items: z.array(LIST_ITEMS[resource]) }).parse(JSON.parse(result.out)).items;
+    } catch {
+      // Share the actionable failure below with failed API requests.
+    }
+  }
+  stop(
+    `cannot read ${resource} in ${namespace}; quota and limits could not be verified`,
+    `Check cluster connectivity and permission to list ${resource} in ${namespace}, then rerun preflight. Nothing was changed.`,
+  );
+}
+
 /** Kubernetes quantities as numbers: CPU in cores, everything else in bytes. */
 function quantity(value) {
-  if (value === undefined || value === null || value === '') return 0;
+  if (value === undefined || value === null) return 0;
   const text = String(value);
-  const match = /^([0-9.]+)([a-zA-Z]*)$/.exec(text);
+  const match = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))([eE][+-]?\d+|[numkMGTPE]|[KMGTPE]i)?$/.exec(text);
   if (!match) return Number.NaN;
   const number = Number(match[1]);
+  const suffix = match[2] ?? '';
+  if (/^[eE][+-]?\d+$/.test(suffix)) return number * 10 ** Number(suffix.slice(1));
   const units = {
     '': 1,
+    n: 1e-9,
+    u: 1e-6,
     m: 1e-3,
     k: 1e3,
     M: 1e6,
     G: 1e9,
     T: 1e12,
+    P: 1e15,
+    E: 1e18,
     Ki: 1024,
     Mi: 1024 ** 2,
     Gi: 1024 ** 3,
     Ti: 1024 ** 4,
+    Pi: 1024 ** 5,
+    Ei: 1024 ** 6,
   };
-  return match[2] in units ? number * units[match[2]] : Number.NaN;
+  return suffix in units ? number * units[suffix] : Number.NaN;
 }
+
+// Validate the fields used for accounting, without pretending to replace the
+// Kubernetes API's complete schema. Present but invalid quantities must not
+// become NaN comparisons that silently bypass restrictions.
+const resourceQuantity = z.union([z.string().min(1), z.number()]).refine((value) => {
+  const parsed = quantity(value);
+  return Number.isFinite(parsed) && parsed >= 0;
+});
+const resourceMap = z.record(z.string(), resourceQuantity);
+const container = z.object({
+  name: z.string().min(1),
+  resources: z
+    .object({ requests: resourceMap.optional(), limits: resourceMap.optional() })
+    .optional(),
+});
+const podSpec = z.object({
+  containers: z.array(container).min(1),
+  initContainers: z.array(container).optional(),
+});
+const workload = z.object({
+  metadata: z.object({ name: z.string().min(1) }),
+  spec: z.object({
+    replicas: z.number().int().nonnegative().optional(),
+    template: z.object({ spec: podSpec }),
+  }),
+});
+const LIST_ITEMS = {
+  pods: z.object({ spec: podSpec, status: z.object({ phase: z.string().optional() }).optional() }),
+  resourcequota: z.object({
+    metadata: z.object({ name: z.string().min(1) }),
+    spec: z.object({ scopes: z.array(z.string()).optional() }).optional(),
+    status: z.object({ hard: resourceMap, used: resourceMap.optional() }),
+  }),
+  limitrange: z.object({
+    spec: z.object({
+      limits: z
+        .array(
+          z.object({
+            type: z.enum(['Container', 'Pod', 'PersistentVolumeClaim']),
+            min: resourceMap.optional(),
+            max: resourceMap.optional(),
+            default: resourceMap.optional(),
+            defaultRequest: resourceMap.optional(),
+          }),
+        )
+        .min(1),
+    }),
+  }),
+};
 
 const TRACKED = [
   'requests.cpu',
@@ -154,11 +228,25 @@ say(true, `may manage ${REQUIRED.length} kinds of objects in ${namespace}`);
 
 // ── 4. Quota and limits ──────────────────────────────────────────────────
 if (manifestsPaths.length > 0) {
-  const manifests = manifestsPaths
-    .flatMap((file) => parseAllDocuments(readFileSync(file, 'utf8')))
-    .map((document) => document.toJS())
-    .filter(Boolean);
-  const workloads = manifests.filter((manifest) => WORKLOAD_KINDS.has(manifest.kind));
+  let workloads;
+  try {
+    const manifests = manifestsPaths
+      .flatMap((file) => parseAllDocuments(readFileSync(file, 'utf8')))
+      .map((document) => {
+        if (document.errors.length > 0) throw new Error('invalid YAML');
+        return document.toJS();
+      })
+      .filter(Boolean);
+    workloads = manifests
+      .filter((manifest) => WORKLOAD_KINDS.has(manifest.kind))
+      .map((manifest) => workload.parse(manifest));
+    if (workloads.length === 0) throw new Error('no workload templates');
+  } catch {
+    stop(
+      'cannot check manifests; expected readable YAML with Deployment or StatefulSet pod templates',
+      'Render the charts successfully with helm template and pass the resulting files using --manifests. Nothing was changed.',
+    );
+  }
   const wanted = demand(
     workloads.map((manifest) => ({
       spec: manifest.spec.template.spec,
@@ -167,27 +255,20 @@ if (manifestsPaths.length > 0) {
   );
 
   // What these releases already use is released by the upgrade, so it is not counted twice.
-  const running = oc(
-    'get',
+  const running = readList(
     'pods',
-    '--namespace',
-    namespace,
     '--selector',
     `app.kubernetes.io/instance in (${release},${obsRelease})`,
-    '--output',
-    'json',
   );
   const own = demand(
-    running.ok
-      ? (JSON.parse(running.out).items ?? [])
-          .filter((pod) => pod.status?.phase === 'Running' || pod.status?.phase === 'Pending')
-          .map((pod) => ({ spec: pod.spec, replicas: 1 }))
-      : [],
+    running
+      .filter((pod) => pod.status?.phase === 'Running' || pod.status?.phase === 'Pending')
+      .map((pod) => ({ spec: pod.spec, replicas: 1 })),
   );
 
-  const quotas = oc('get', 'resourcequota', '--namespace', namespace, '--output', 'json');
+  const quotas = readList('resourcequota');
   const short = [];
-  for (const quota of quotas.ok ? (JSON.parse(quotas.out).items ?? []) : []) {
+  for (const quota of quotas) {
     // Quotas for pods that end by themselves (builds, jobs) do not apply to Deployments.
     if ((quota.spec?.scopes ?? []).includes('Terminating')) continue;
     for (const key of TRACKED) {
@@ -212,9 +293,9 @@ if (manifestsPaths.length > 0) {
     `quota holds the deployment (requests ${human('cpu', wanted['requests.cpu'])} CPU, ${human('memory', wanted['requests.memory'])} memory; limits ${human('cpu', wanted['limits.cpu'])} CPU, ${human('memory', wanted['limits.memory'])} memory, ${human('storage', wanted['limits.ephemeral-storage'])} ephemeral storage)`,
   );
 
-  const ranges = oc('get', 'limitrange', '--namespace', namespace, '--output', 'json');
+  const ranges = readList('limitrange');
   const outside = [];
-  for (const range of ranges.ok ? (JSON.parse(ranges.out).items ?? []) : []) {
+  for (const range of ranges) {
     for (const limit of range.spec?.limits ?? []) {
       if (limit.type !== 'Container') continue;
       for (const manifest of workloads) {

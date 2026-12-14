@@ -60,6 +60,7 @@ These are starting values, except Grafana's: the 384Mi first proposed got its po
 - Runs for the environment, and so for its namespace, never overlap and are never cancelled halfway. Workflow permissions are read-only. Third-party actions are pinned to a full commit SHA; `oc` and `helm` are pinned versions verified by checksum.
 - Credentials go into a temporary kubeconfig, TLS verification stays on, and no step prints a token, a password, a kubeconfig or a room code.
 - **Preflight** (`deploy/scripts/preflight.mjs`) stops before anything is changed, with a message that says what to do, when: the token is rejected, the namespace is not the expected one, a required permission is missing, or the quota cannot hold both charts' requests and limits.
+- When manifests are supplied, preflight refuses unreadable, invalid or empty workload input and failed or malformed Pod, ResourceQuota or LimitRange reads. An incomplete check must never report success.
 - **Deploy** (`deploy/scripts/deploy.sh`): ensures the Grafana Secret, deploys `kritzel-obs` (`deploy/helm/kritzel-observability`) and `kritzel` (`deploy/helm/kritzel`) with `helm upgrade --install --wait`, a timeout, and rollback on failure. It touches only the releases' own objects.
 - **Verify** (`deploy/scripts/verify.mjs`): pods ready and running with a user id from the namespace's range; the Route serves the app over HTTPS and redirects HTTP; a complete game with a reconnect is played over `wss://` through the Route; metrics, logs and traces of that run are in the backends; Grafana's data sources are healthy and the dashboards present.
 - The run summary lists commit, image digest, chart version, namespace, URLs and the result of every check.
@@ -99,10 +100,11 @@ The Developer Sandbox is a trial environment. It stops idle workloads and expire
 - **AC-016-27** With the collector scaled to zero, a complete game is still played through the Route.
 - **AC-016-28** `docs/DEPLOYMENT-OPENSHIFT.md` records the measured CPU and memory of every pod, the quota used, and what could not be measured.
 - **AC-016-29** `docs/DEPLOYMENT-OPENSHIFT.md` documents the manual Helm commands, the GitHub Actions set-up, token rotation, rollback with its effect on running games, and teardown.
+- **AC-016-30** With `--manifests`, preflight exits non-zero with actionable advice when a manifest file is unreadable, contains invalid YAML or no Deployment/StatefulSet, or when the Pod, ResourceQuota or LimitRange list cannot be read or is not a valid Kubernetes list; it never reports that an incomplete quota check passed.
 
-## Blocked criteria
+## Follow-up verification
 
-Issue #4 also asks to verify host access controls and Origin validation through the Route. Those features belong to issues #1 and #2 and do not exist yet, so they are not criteria here. Until #1 lands, the public Route is protected only by `MAX_ROOMS`, the per-address rate limits and the namespace quota.
+Host access controls and Origin validation are implemented in spec 014 and covered by local server and browser tests. Issue #4 also asks to verify them through the deployed Route; local tests alone do not prove that the Route forwards the expected host and protocol headers. Repeat those checks against the deployed environment after proxy or access-control changes.
 
 ## Out of scope
 

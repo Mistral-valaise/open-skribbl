@@ -33,6 +33,16 @@ spec:
       from:
         {{- include "kritzel.peer" $traffic | nindent 8 }}
     {{- end }}
+    {{- if .Values.drainGate.enabled }}
+    # Internal rollout drain-gate PreSync hook only (never public ingress).
+    - ports:
+        - port: {{ .Values.drainGate.adminPort }}
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: drain-gate
+    {{- end }}
 {{- if .Values.traffic.enabled }}
 ---
 apiVersion: networking.k8s.io/v1

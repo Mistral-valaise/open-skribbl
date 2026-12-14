@@ -832,4 +832,11 @@ describe('hardening and OCI chart (spec 017)', () => {
       expect(line, line).toMatch(/@sha256:[0-9a-f]{64}(\s+AS\s+\w+)?$/);
     }
   });
+
+  it('AC-017-36: tag releases verify anonymous pull by digest before creating the GitHub Release', () => {
+    const releaseWorkflow = read('.github/workflows/release.yml');
+    expect(releaseWorkflow).toContain('Verify anonymous pull by digest');
+    expect(releaseWorkflow).toContain('docker logout ghcr.io');
+    expect(releaseWorkflow).toContain('docker pull "$IMAGE@$DIGEST"');
+  });
 });

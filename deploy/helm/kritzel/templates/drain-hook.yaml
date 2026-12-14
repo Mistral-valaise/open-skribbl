@@ -1,0 +1,94 @@
+{{- if .Values.drainGate.enabled }}
+{{- $ctx := dict "root" . "component" "drain-gate" }}
+{{- $game := dict "root" . "component" "game" }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "kritzel.componentName" $ctx }}
+  labels:
+    {{- include "kritzel.labels" $ctx | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: {{ add (int .Values.drainGate.timeoutSeconds) 30 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kritzel.labels" $ctx | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "kritzel.componentName" $game }}
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        {{- include "kritzel.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: drain-gate
+          image: {{ include "kritzel.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "kritzel.containerSecurityContext" . | nindent 12 }}
+          env:
+            - name: DRAIN_BASE_URL
+              value: {{ printf "http://%s:%v" (include "kritzel.componentName" $game) .Values.drainGate.adminPort | quote }}
+            - name: DRAIN_TIMEOUT_SEC
+              value: {{ .Values.drainGate.timeoutSeconds | quote }}
+            - name: DRAIN_POLL_SEC
+              value: {{ .Values.drainGate.pollIntervalSeconds | quote }}
+          command:
+            - node
+            - -e
+            - |
+              const base = process.env.DRAIN_BASE_URL;
+              const timeoutMs = Math.min(1800, Math.max(10, Number(process.env.DRAIN_TIMEOUT_SEC || 1800))) * 1000;
+              const pollMs = Math.max(1, Number(process.env.DRAIN_POLL_SEC || 5)) * 1000;
+              const deadline = Date.now() + timeoutMs;
+              let locked = false;
+              async function req(method, path, body) {
+                const r = await fetch(base + path, {
+                  method,
+                  headers: body ? { 'content-type': 'application/json' } : undefined,
+                  body: body ? JSON.stringify(body) : undefined,
+                  signal: AbortSignal.timeout(4000),
+                });
+                if (!r.ok) throw new Error(path + ' HTTP ' + r.status);
+                return r.json();
+              }
+              async function unlock() {
+                if (!locked) return;
+                locked = false;
+                try { await req('POST', '/internal/drain/unlock'); } catch {}
+              }
+              process.on('SIGTERM', async () => { await unlock(); process.exit(1); });
+              process.on('SIGINT', async () => { await unlock(); process.exit(1); });
+              (async () => {
+                const initial = await req('GET', '/internal/drain');
+                if (typeof initial.activeRooms !== 'number') throw new Error('Unknown drain state');
+                const state = await req('POST', '/internal/drain/lock', { ttlMs: timeoutMs, reason: 'argocd-presync' });
+                locked = true;
+                if (state.safeToRollout) process.exit(0);
+                while (Date.now() < deadline) {
+                  await new Promise((r) => setTimeout(r, pollMs));
+                  const st = await req('GET', '/internal/drain');
+                  if (!st.draining) throw new Error('Drain lock expired or released');
+                  if (st.safeToRollout) process.exit(0);
+                }
+                await unlock();
+                console.error('Deferred rollout: active rooms remained past timeout');
+                process.exit(1);
+              })().catch(async (err) => {
+                await unlock();
+                console.error('Deferred rollout (fail closed):', err.message);
+                process.exit(1);
+              });
+          resources:
+            requests:
+              cpu: 20m
+              memory: 48Mi
+              ephemeral-storage: 8Mi
+            limits:
+              cpu: 100m
+              memory: 96Mi
+              ephemeral-storage: 16Mi
+{{- end }}

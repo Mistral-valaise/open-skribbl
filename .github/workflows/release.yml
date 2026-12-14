@@ -266,6 +266,11 @@ jobs:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify anonymous pull by digest
+        run: |
+          set -euo pipefail
+          docker logout ghcr.io || true
+          DOCKER_CONFIG="$(mktemp -d)" docker pull "$IMAGE@$DIGEST"
       - uses: ./.github/actions/setup-helm
       - name: Release notes
         run: |

@@ -31,7 +31,7 @@ if (config.telemetry) {
 const telemetry = started?.telemetry ?? noopTelemetry;
 
 const log = createLogger(config.logLevel, telemetry);
-const { server } = await createApp({
+const { server, adminServer } = await createApp({
   maxRooms: config.maxRooms,
   trustProxy: config.trustProxy,
   allowedOrigins: config.allowedOrigins,
@@ -46,14 +46,19 @@ const { server } = await createApp({
   rum: config.rum,
 });
 await server.listen({ port: config.port, host: config.host });
+if (config.adminPort > 0) {
+  await adminServer.listen({ port: config.adminPort, host: config.host });
+}
 const { telemetry: settings, ...listening } = config;
 log('info', 'listening', { ...listening, telemetry: settings !== null });
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
     log('info', 'shutting down', { signal });
-    void server
-      .close()
+    void Promise.all([
+      server.close(),
+      config.adminPort > 0 ? adminServer.close() : Promise.resolve(),
+    ])
       .then(() => started?.shutdown())
       .then(() => process.exit(0));
   });

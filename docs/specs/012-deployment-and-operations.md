@@ -87,6 +87,8 @@ An invalid value stops the process at start-up with a message naming the variabl
 - **AC-012-13** The release workflow publishes an image manifest for `linux/amd64` and `linux/arm64`.
 - **AC-012-14** The load test completes against the resource-limited container without a dropped connection, and its result is recorded in the hosting guide.
 - **AC-012-15** The README's quick start, followed literally on a machine with only Docker installed, results in a playable game.
+- **AC-012-16** Locking rollout drain via the internal control server refuses new room creation (`POST /api/rooms`) with HTTP `503` (`{"error":"server_draining"}`) while preserving existing rooms, active drawing turns, spectators, 60-second seat reservations, and 5-minute empty-room retention; the lock auto-releases after at most 30 minutes or on explicit unlock.
+- **AC-012-17** Internal drain endpoints (`/internal/drain`, `/internal/drain/lock`, `/internal/drain/unlock`) are served only on `ADMIN_PORT` and return `404` on the public HTTP port.
 
 ## Out of scope
 

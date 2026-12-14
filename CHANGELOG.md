@@ -13,6 +13,12 @@ Notable changes to Kritzel, newest first. The format follows [Keep a Changelog](
 
 - Browser regression coverage for room passwords, locks and reconnects through pause/resume.
 
+## [1.2.0] - 2026-12-14
+
+### Added
+
+- **ops**: add drain-safe rollout control and calculated release gates (AC-012-16..17, AC-017-35..36) ([#32](https://github.com/Mistral-valaise/open-skribbl/pull/32))
+
 ## [1.1.1] - 2026-12-10
 
 ### Fixed
@@ -69,6 +75,7 @@ The first release: the complete game, a way to host it in one command, and a rel
 
 - Created by [Mistral N](https://mistraln.de/). The interface names its author in the footer of the home, join and solo screens.
 
+[1.2.0]: https://github.com/Mistral-valaise/open-skribbl/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Mistral-valaise/open-skribbl/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Mistral-valaise/open-skribbl/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Mistral-valaise/open-skribbl/releases/tag/v1.0.0

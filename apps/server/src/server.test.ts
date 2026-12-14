@@ -277,3 +277,112 @@ describe('word language (spec 006)', () => {
     expect(choices.words.every((word) => easyGerman.includes(word))).toBe(true);
   });
 });
+
+describe('rollout admission draining (spec 012)', () => {
+  it('AC-012-16: draining blocks new rooms atomically while preserving active drawing turns, spectators, 60s seat reservations, 5m empty-room retention, and 30m auto-release', async () => {
+    server = await startTestServer();
+    const { code } = (await (
+      await fetch(`${server.url}/api/rooms`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ language: 'en' }),
+      })
+    ).json()) as { code: string };
+
+    const mara = await server.connect();
+    const noa = await server.connect();
+    const spec = await server.connect();
+    await mara.join(code, 'Mara');
+    const noaJoined = await noa.join(code, 'Noa');
+    await spec.join(code, 'Viewer', { role: 'spectator' });
+    mara.send({ type: 'game.start' });
+    await mara.next('word.choices');
+    mara.send({ type: 'word.choose', index: 0 });
+    await noa.until(() => noa.lastState?.phase === 'drawing', 'drawing started');
+
+    // Lock admission via internal admin server while active game + spectator are running
+    const lockRes = await server.app.adminServer.inject({
+      method: 'POST',
+      url: '/internal/drain/lock',
+      payload: { reason: 'argocd-presync', ttlMs: 30 * 60_000 },
+    });
+    expect(lockRes.statusCode).toBe(200);
+    const lockBody = lockRes.json() as {
+      draining: boolean;
+      safeToRollout: boolean;
+      activeRooms: number;
+      connectedPlayers: number;
+      connectedSpectators: number;
+      seatReservationMs: number;
+      emptyRoomMs: number;
+    };
+    expect(lockBody.draining).toBe(true);
+    expect(lockBody.safeToRollout).toBe(false);
+    expect(lockBody.activeRooms).toBe(1);
+    expect(lockBody.connectedPlayers).toBe(2);
+    expect(lockBody.connectedSpectators).toBe(1);
+    expect(lockBody.seatReservationMs).toBe(60_000);
+    expect(lockBody.emptyRoomMs).toBe(300_000);
+
+    // Race: creating a new room fails atomically with 503 server_draining
+    const createBlocked = await fetch(`${server.url}/api/rooms`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ language: 'en' }),
+    });
+    expect(createBlocked.status).toBe(503);
+    expect(createBlocked.headers.get('retry-after')).toBe('30');
+    expect(await createBlocked.json()).toEqual({ error: 'server_draining' });
+
+    // Existing drawing turn & spectator remain unaffected while draining
+    const op = { type: 'fill', x: 400, y: 300, color: '#2F6BFF' } as const;
+    mara.send({ type: 'draw.op', op });
+    await spec.until(() => spec.of('draw.op').length > 0, 'spectator received draw op');
+
+    // Player disconnects and reconnects within 60-second seat reservation while draining
+    noa.close();
+    server.clock.advance(30_000);
+    const noaBack = await server.connect();
+    await noaBack.join(code, 'Noa', { sessionToken: noaJoined.sessionToken });
+    expect(noaBack.lastState?.phase).toBe('drawing');
+
+    // All participants disconnect -> room stays retained during 60s seat reservation + 5m empty-room window
+    mara.close();
+    noaBack.close();
+    spec.close();
+    await new Promise((r) => setTimeout(r, 25));
+    server.clock.advance(60_000);
+    expect(server.app.registry.drainStatus().safeToRollout).toBe(false);
+    server.clock.advance(300_000);
+    expect(server.app.registry.drainStatus().activeRooms).toBe(0);
+    expect(server.app.registry.drainStatus().safeToRollout).toBe(true);
+
+    // Unlock restores creation immediately
+    const unlockRes = await server.app.adminServer.inject({
+      method: 'POST',
+      url: '/internal/drain/unlock',
+    });
+    expect(unlockRes.statusCode).toBe(200);
+    expect((unlockRes.json() as { draining: boolean }).draining).toBe(false);
+
+    // Lock TTL caps at 30 minutes and auto-releases on expiry
+    const capped = server.app.registry.lockDrain({ ttlMs: 99_999_999 });
+    expect(capped.lockExpiresAt! - server.clock.now()).toBe(30 * 60_000);
+    server.clock.advance(30 * 60_000 + 1);
+    expect(server.app.registry.drainStatus().draining).toBe(false);
+  });
+
+  it('AC-012-17: internal drain endpoints are unreachable on the public HTTP port', async () => {
+    server = await startTestServer();
+    for (const path of ['/internal/drain', '/internal/drain/lock', '/internal/drain/unlock']) {
+      const res = await fetch(`${server.url}${path}`);
+      expect(res.status).toBe(404);
+    }
+    const adminRes = await server.app.adminServer.inject({
+      method: 'GET',
+      url: '/internal/drain',
+    });
+    expect(adminRes.statusCode).toBe(200);
+    expect((adminRes.json() as { draining: boolean }).draining).toBe(false);
+  });
+});

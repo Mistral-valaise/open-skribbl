@@ -289,6 +289,8 @@ export const fr: Messages = {
   'error.room_not_found': 'Ce salon n’existe plus.',
   'error.room_full': 'Ce salon est complet.',
   'error.server_full': 'Le serveur est plein pour le moment. Réessaie plus tard.',
+  'error.server_draining':
+    'Une courte mise à jour est en cours. Les nouvelles salles reviennent vite.',
   'error.kicked': 'Tu as été exclu de ce salon.',
   'error.replaced': 'Tu as ouvert ce salon ailleurs.',
   'error.invalid_nickname': 'Ce pseudo ne convient pas.',

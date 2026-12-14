@@ -5,6 +5,7 @@ import fastifyStatic from '@fastify/static';
 import fastifyWebsocket from '@fastify/websocket';
 import { loadWordLists } from '@kritzel/content';
 import {
+  DRAIN_LIMITS,
   HTTP_RATE_LIMITS,
   LANGUAGES,
   MAX_FRAME_BYTES,
@@ -13,11 +14,12 @@ import {
   type Language,
 } from '@kritzel/shared';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { createAdminServer } from './admin.js';
 import { systemClock, type Clock } from './clock.js';
 import type { ProxyTrust } from './config.js';
 import { handleConnection } from './gateway.js';
 import { BoundedBucketMap } from './rateLimit.js';
-import { RoomRegistry, ServerFullError } from './rooms/registry.js';
+import { RoomRegistry, ServerDrainingError, ServerFullError } from './rooms/registry.js';
 import { SPANS } from './telemetry/contract.js';
 import { instrumentHttp } from './telemetry/http.js';
 import { registerRum } from './telemetry/rum.js';
@@ -61,6 +63,7 @@ export interface AppOptions {
 
 export interface App {
   server: FastifyInstance;
+  adminServer: FastifyInstance;
   registry: RoomRegistry;
 }
 
@@ -198,7 +201,7 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
   server.post('/api/rooms', async (request, reply) =>
     http.within(request, () =>
       telemetry.span(SPANS.roomCreate, {}, (span) => {
-        const refused = (reason: 'rate_limited' | 'server_full') => {
+        const refused = (reason: 'rate_limited' | 'server_full' | 'server_draining') => {
           span.setAttribute('kritzel.outcome', 'rejected');
           span.setAttribute('kritzel.reason', reason);
           telemetry.count('roomsCreated', {
@@ -225,6 +228,14 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
           log('info', 'room created', { room: room.code, rooms: registry.size });
           return reply.code(201).send({ code: room.code });
         } catch (error) {
+          if (error instanceof ServerDrainingError) {
+            refused('server_draining');
+            log('info', 'room refused', { reason: 'server_draining', rooms: registry.size });
+            return reply
+              .header('Retry-After', String(DRAIN_LIMITS.retryAfterSeconds))
+              .code(503)
+              .send({ error: 'server_draining' });
+          }
           if (error instanceof ServerFullError) {
             refused('server_full');
             log('warn', 'room refused', { reason: 'server_full', rooms: registry.size });
@@ -345,10 +356,14 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     });
   }
   server.setNotFoundHandler((request, reply) => {
-    const isPage = request.method === 'GET' && !request.url.startsWith('/api/');
+    const isPage =
+      request.method === 'GET' &&
+      !request.url.startsWith('/api/') &&
+      !request.url.startsWith('/internal/');
     if (hasWeb && isPage) return reply.header('Cache-Control', 'no-cache').sendFile('index.html');
     return reply.code(404).send({ error: 'not_found' });
   });
 
-  return { server, registry };
+  const adminServer = createAdminServer(registry);
+  return { server, adminServer, registry };
 }

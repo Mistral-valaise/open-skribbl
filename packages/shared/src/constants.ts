@@ -133,6 +133,13 @@ export const WS_LIMITS = {
   maxBufferedBytes: 1024 * 1024,
 } as const;
 
+/** Spec 012 — Rollout admission draining lock bounds (max 30 minutes per attempt). */
+export const DRAIN_LIMITS = {
+  minLockMs: 1_000,
+  maxLockMs: 30 * 60_000,
+  retryAfterSeconds: 30,
+} as const;
+
 /** Spec 014 — per-room memory budgets enforced in the pure reducer. */
 export const GALLERY_LIMITS = {
   /** Maximum total stroke points retained across completed gallery turns in one room. */

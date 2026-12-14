@@ -5,6 +5,7 @@ describe('configuration (spec 012)', () => {
   it('uses the documented defaults when nothing is set', () => {
     expect(loadConfig({})).toEqual({
       port: 3000,
+      adminPort: 0,
       host: '0.0.0.0',
       maxRooms: 500,
       trustProxy: false,

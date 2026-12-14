@@ -3,7 +3,8 @@ import type { ClientConfig, Language } from '@kritzel/shared';
 /** The HTTP API (docs/ARCHITECTURE.md §4). Paths are relative: same origin only. */
 
 export type CreateRoomResult =
-  { ok: true; code: string } | { ok: false; reason: 'rate_limited' | 'server_full' | 'failed' };
+  | { ok: true; code: string }
+  | { ok: false; reason: 'rate_limited' | 'server_full' | 'server_draining' | 'failed' };
 
 /** The host's interface language becomes the room's word language (spec 001, "Settings"). */
 export async function createRoom(language: Language): Promise<CreateRoomResult> {
@@ -14,7 +15,12 @@ export async function createRoom(language: Language): Promise<CreateRoomResult> 
       body: JSON.stringify({ language }),
     });
     if (response.status === 429) return { ok: false, reason: 'rate_limited' };
-    if (response.status === 503) return { ok: false, reason: 'server_full' };
+    if (response.status === 503) {
+      const body: unknown = await response.json().catch(() => null);
+      const err =
+        typeof body === 'object' && body !== null && 'error' in body ? body.error : undefined;
+      return { ok: false, reason: err === 'server_draining' ? 'server_draining' : 'server_full' };
+    }
     if (!response.ok) return { ok: false, reason: 'failed' };
     const body: unknown = await response.json();
     const code = typeof body === 'object' && body !== null && 'code' in body ? body.code : null;

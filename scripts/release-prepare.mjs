@@ -15,7 +15,19 @@ import { pathToFileURL } from 'node:url';
 import { escapeRegExp } from './release.mjs';
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
-const BUMP_KINDS = new Set(['patch', 'minor', 'major']);
+const BUMP_KINDS = new Set(['auto', 'patch', 'minor', 'major']);
+const SKIP_TYPES = new Set(['docs', 'doc', 'test', 'tests', 'ci', 'chore', 'style', 'build']);
+const PATCH_TYPES = new Set([
+  'fix',
+  'bugfix',
+  'hotfix',
+  'perf',
+  'refactor',
+  'revert',
+  'security',
+  'sec',
+]);
+const MINOR_TYPES = new Set(['feat', 'feature', 'add']);
 const DEFAULT_REPOSITORY = 'Mistral-valaise/open-skribbl';
 
 const DEFAULT_CHART_PATHS = [
@@ -61,7 +73,7 @@ function parseSemver(value, label = 'version') {
 export function bumpSemver(current, target) {
   const [major, minor, patch] = parseSemver(current, 'current version');
 
-  if (BUMP_KINDS.has(target)) {
+  if (target === 'major' || target === 'minor' || target === 'patch') {
     if (target === 'major') return `${major + 1}.0.0`;
     if (target === 'minor') return `${major}.${minor + 1}.0`;
     return `${major}.${minor}.${patch + 1}`;
@@ -114,6 +126,44 @@ export function updateChartYaml(yamlText, { version, appVersion } = {}) {
   }
 
   return lines.join(eol);
+}
+
+/**
+ * Calculate the SemVer bump kind from Conventional Commits (AC-017-35):
+ * `fix` -> patch, `feat` -> minor, `!` / `BREAKING CHANGE:` -> major;
+ * pure docs/test/ci/chore commits return `{ release: false, bump: 'none' }`.
+ */
+export function calculateBump(commits, currentVersion) {
+  const rawList = Array.isArray(commits)
+    ? commits
+    : typeof commits === 'string'
+      ? commits.split(/\r?\n/)
+      : [];
+  let rank = 0;
+  for (const raw of rawList) {
+    const text = String(raw ?? '').trim();
+    if (!text) continue;
+    const [subjectLine, ...rest] = text.split(/\r?\n/);
+    const subject = subjectLine.trim();
+    if (!subject || NOISE_PATTERNS.some((p) => p.test(subject))) continue;
+    const breakingBody = /^BREAKING[- ]CHANGE:\s*/im.test(rest.join('\n'));
+    const m = /^([a-z][a-z0-9_-]*)(?:\(([^)]+)\))?(!)?:\s*(.+)$/i.exec(subject);
+    if (!m) {
+      if (breakingBody) rank = Math.max(rank, 3);
+      continue;
+    }
+    const type = m[1].toLowerCase();
+    const breaking = Boolean(m[3]) || breakingBody;
+    if (breaking) rank = Math.max(rank, 3);
+    else if (MINOR_TYPES.has(type)) rank = Math.max(rank, 2);
+    else if (PATCH_TYPES.has(type)) rank = Math.max(rank, 1);
+    else if (SKIP_TYPES.has(type)) continue;
+  }
+  if (rank === 0) {
+    return { release: false, bump: 'none', nextVersion: currentVersion };
+  }
+  const bump = rank === 3 ? 'major' : rank === 2 ? 'minor' : 'patch';
+  return { release: true, bump, nextVersion: bumpSemver(currentVersion, bump) };
 }
 
 function classifyCommit(subject) {
@@ -366,19 +416,35 @@ function getCommitsSinceLatestTag(rootDir) {
   if (latestTag.status === 0) {
     const tag = latestTag.stdout.trim();
     const log = runGit(['log', `${tag}..HEAD`, '--format=%s'], rootDir);
+    const fullLog = runGit(['log', `${tag}..HEAD`, '--format=%B%x1e'], rootDir);
     if (log.status !== 0) {
       throw new Error(`Failed to read git log since ${tag}: ${log.stderr.trim()}`);
     }
     return {
       previousVersion: tag.replace(/^v/, ''),
       commits: log.stdout.split(/\r?\n/).filter(Boolean),
+      fullCommits:
+        fullLog.status === 0
+          ? fullLog.stdout
+              .split('\x1e')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [],
     };
   }
 
   const log = runGit(['log', '--format=%s'], rootDir);
+  const fullLog = runGit(['log', '--format=%B%x1e'], rootDir);
   return {
     previousVersion: undefined,
     commits: log.status === 0 ? log.stdout.split(/\r?\n/).filter(Boolean) : [],
+    fullCommits:
+      fullLog.status === 0
+        ? fullLog.stdout
+            .split('\x1e')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [],
   };
 }
 
@@ -449,8 +515,25 @@ function main(args, rootDir = process.cwd()) {
   const pkg = JSON.parse(pkgText);
   const currentVersion = pkg.version;
 
-  const target = options.version ?? options.bump;
-  const nextVersion = bumpSemver(currentVersion, target);
+  const { previousVersion, commits, fullCommits } = getCommitsSinceLatestTag(rootDir);
+
+  let nextVersion;
+  if (options.version) {
+    nextVersion = bumpSemver(currentVersion, options.version);
+  } else if (options.bump === 'auto') {
+    const calculated = calculateBump(fullCommits ?? commits, currentVersion);
+    if (!calculated.release) {
+      if (!options.dryRun && process.env.GITHUB_OUTPUT) {
+        appendFileSync(process.env.GITHUB_OUTPUT, `release=false\nversion=${currentVersion}\n`);
+      }
+      console.log('release=false');
+      console.log(`version=${currentVersion}`);
+      return;
+    }
+    nextVersion = calculated.nextVersion;
+  } else {
+    nextVersion = bumpSemver(currentVersion, options.bump);
+  }
 
   const [curMaj, curMin] = parseSemver(currentVersion, 'package.json version');
   const [nextMaj, nextMin] = parseSemver(nextVersion, 'next version');
@@ -470,7 +553,6 @@ function main(args, rootDir = process.cwd()) {
     ? updateChartYaml(readFileSync(obsChartPath, 'utf8'), { appVersion: nextVersion })
     : undefined;
 
-  const { previousVersion, commits } = getCommitsSinceLatestTag(rootDir);
   const repository = resolveRepository(rootDir);
   const section = draftChangelogSection(commits, nextVersion, options.date, repository);
   const changelogPath = join(rootDir, 'CHANGELOG.md');

@@ -289,6 +289,7 @@ export const de: Messages = {
   'error.room_not_found': 'Diesen Raum gibt es nicht mehr.',
   'error.room_full': 'Dieser Raum ist voll.',
   'error.server_full': 'Der Server ist gerade voll. Versuch es später noch einmal.',
+  'error.server_draining': 'Ein kurzes Update läuft. Neue Räume sind gleich wieder möglich.',
   'error.kicked': 'Du wurdest aus diesem Raum entfernt.',
   'error.replaced': 'Du hast diesen Raum woanders geöffnet.',
   'error.invalid_nickname': 'Dieser Spitzname geht nicht.',

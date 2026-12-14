@@ -287,6 +287,8 @@ export const es: Messages = {
   'error.room_not_found': 'Esta sala ya no existe.',
   'error.room_full': 'Esta sala está llena.',
   'error.server_full': 'El servidor está lleno ahora mismo. Inténtalo más tarde.',
+  'error.server_draining':
+    'Hay una actualización breve en curso. Pronto podrás crear nuevas salas.',
   'error.kicked': 'Te han expulsado de esta sala.',
   'error.replaced': 'Has abierto esta sala en otro sitio.',
   'error.invalid_nickname': 'Ese apodo no sirve.',

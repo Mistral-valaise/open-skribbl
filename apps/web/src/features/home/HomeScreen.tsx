@@ -18,9 +18,13 @@ import { useStoredAvatar } from './useStoredAvatar.js';
 
 const REPOSITORY_URL = 'https://github.com/mistral-valaise/open-skribbl';
 
-const CREATE_ERRORS: Record<'rate_limited' | 'server_full' | 'failed', MessageKey> = {
+const CREATE_ERRORS: Record<
+  'rate_limited' | 'server_full' | 'server_draining' | 'failed',
+  MessageKey
+> = {
   rate_limited: 'home.createRateLimited',
   server_full: 'error.server_full',
+  server_draining: 'error.server_draining',
   failed: 'home.createFailed',
 };
 

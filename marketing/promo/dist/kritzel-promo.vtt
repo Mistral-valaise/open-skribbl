@@ -15,8 +15,8 @@ Play in English, German, Spanish, and French with self-hosted privacy and zero e
 00:24.100 --> 00:30.600
 Celebrate winners on the podium and download drawings from the turn-by-turn replay gallery.
 
-00:30.700 --> 00:37.200
-Configured with one Helm chart: isolated ADMIN_PORT drain-safe upgrades, Cosign-signed multi-arch images, and OpenTelemetry SLOs.
+00:30.700 --> 00:37.600
+One Helm chart: isolated ADMIN_PORT drain-safe upgrades, Cosign-signed multi-arch images, and OpenTelemetry SLOs so active drawing turns are never cut short.
 
-00:37.300 --> 00:39.800
+00:37.700 --> 00:41.800
 Kritzel v1.2.0 — self-hosted multiplayer drawing at github.com/Mistral-valaise/open-skribbl.

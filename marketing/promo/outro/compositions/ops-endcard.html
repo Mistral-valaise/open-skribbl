@@ -4,83 +4,104 @@
       position: absolute;
       inset: 0;
       overflow: hidden;
-      background: #0f172a;
-      color: #f8fafc;
+      background-color: #090e1a;
+      background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1.5px, transparent 1.5px);
+      background-size: 28px 28px;
       font-family: 'Inter', sans-serif;
-    }
-    .bg {
-      position: absolute;
-      inset: 0;
-      background: url('assets/hero-banner.jpg') center/cover no-repeat;
-      opacity: 0.32;
-      filter: blur(4px);
-    }
-    .scrim {
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(circle at center, rgba(15, 23, 42, 0.55), rgba(15, 23, 42, 0.92));
+      color: #f8fafc;
     }
     .wrap {
       position: absolute;
-      inset: 0;
+      left: 120px;
+      right: 120px;
+      top: 170px;
+      bottom: 150px;
       display: flex;
       flex-direction: column;
-      align-items: center;
       justify-content: center;
-      text-align: center;
+      gap: 36px;
     }
-    .pill {
-      padding: 12px 26px;
-      border-radius: 999px;
-      background: rgba(249, 115, 22, 0.16);
-      border: 1px solid rgba(251, 146, 60, 0.5);
-      color: #fdba74;
-      font-size: 24px;
-      font-weight: 700;
-      letter-spacing: 0.12em;
-      text-transform: uppercase;
-      margin-bottom: 24px;
-    }
-    h2 {
-      font-size: 112px;
-      font-weight: 800;
-      letter-spacing: -0.03em;
-    }
-    .url {
-      margin-top: 34px;
-      padding: 18px 38px;
-      border-radius: 16px;
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid rgba(56, 189, 248, 0.55);
+    .brand {
       font-family: 'JetBrains Mono', monospace;
       font-size: 32px;
-      color: #7dd3fc;
+      font-weight: 800;
+      color: #fb923c;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    h1 {
+      font-size: 92px;
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+    }
+    .hl {
+      display: inline-block;
+      padding: 2px 22px 10px;
+      border-radius: 12px;
+      background: #f97316;
+      color: #090e1a;
+    }
+    .bottom {
+      margin-top: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 40px;
+    }
+    .cmd-col {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .cmd {
+      padding: 20px 30px;
+      border-radius: 14px;
+      background: #0d1424;
+      border: 1.5px solid #fb923c;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      color: #fdba74;
       font-weight: 700;
     }
-    .meta {
-      margin-top: 24px;
-      font-size: 24px;
+    .url {
+      font-size: 30px;
       color: #cbd5e1;
+      font-weight: 600;
+    }
+    .qr-box {
+      padding: 16px;
+      border-radius: 18px;
+      background: #ffffff;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+    .qr-box img {
+      width: 200px;
+      height: 200px;
+      display: block;
     }
   </style>
   <div id="root" data-composition-id="ops-endcard" data-width="1920" data-height="1080">
-    <div class="bg"></div>
-    <div class="scrim"></div>
     <div class="wrap">
-      <div class="pill" id="ke-p">Self-Hosted · Ad-Free · v1.2.0</div>
-      <h2 id="ke-t">KRITZEL</h2>
-      <div class="url" id="ke-u">github.com/Mistral-valaise/open-skribbl</div>
-      <div class="meta" id="ke-m">mistraln.de · Docker · Helm · OpenTelemetry</div>
+      <div class="brand" id="ke-b">Kritzel · MIT · v1.2.0</div>
+      <h1 id="ke-t">Draw. Guess.<br /><span class="hl">No ads, self-hosted.</span></h1>
+      <div class="bottom">
+        <div class="cmd-col" id="ke-c">
+          <div class="cmd">$ docker run -p 3000:3000 ghcr.io/mistral-valaise/open-skribbl</div>
+          <div class="url">github.com/Mistral-valaise/open-skribbl · mistraln.de</div>
+        </div>
+        <div class="qr-box" id="ke-q"><img src="assets/qr.svg" alt="GitHub QR" /></div>
+      </div>
     </div>
   </div>
   <script>
     (() => {
       const tl = gsap.timeline({ paused: true });
-      tl.fromTo('#root', { opacity: 0 }, { opacity: 1, duration: 0.3 }, 0);
+      tl.fromTo('#root', { opacity: 0 }, { opacity: 1, duration: 0.35 }, 0);
       tl.fromTo(
-        ['#ke-p', '#ke-t', '#ke-u', '#ke-m'],
+        ['#ke-b', '#ke-t', '#ke-c', '#ke-q'],
         { opacity: 0, y: 20 },
-        { opacity: 1, y: 0, duration: 0.4, stagger: 0.12, ease: 'power3.out' },
+        { opacity: 1, y: 0, duration: 0.4, stagger: 0.16, ease: 'expo.out' },
         0.15,
       );
       window.__timelines['ops-endcard'] = tl;

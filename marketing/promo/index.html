@@ -1,158 +1,498 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=1920, height=1080" />
-    <title>Kritzel — promo film</title>
-    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <meta charset="utf-8" />
+    <title>Kritzel</title>
     <style>
+      @font-face {
+        font-family: Display;
+        src: url('assets/fonts/bricolage-grotesque.woff2');
+        font-weight: 200 800;
+      }
       * {
-        margin: 0;
-        padding: 0;
         box-sizing: border-box;
       }
-      html,
       body {
         margin: 0;
-        width: 1920px;
-        height: 1080px;
         overflow: hidden;
+        font-family: Display, sans-serif;
+        font-weight: 600;
         background: #ffffff;
+        color: #151429;
       }
-      #root {
-        position: relative;
+      #main,
+      section,
+      main {
         width: 1920px;
         height: 1080px;
-        overflow: hidden;
-      }
-      #paper {
         position: absolute;
         inset: 0;
+        overflow: hidden;
+      }
+      section,
+      main {
         background: #ffffff;
+      }
+      div,
+      img,
+      svg {
+        position: absolute;
+      }
+      img {
+        object-fit: contain;
+      }
+      .line {
+        white-space: nowrap;
+        letter-spacing: -0.048em;
+        line-height: 1.04;
+        font-weight: 700;
+      }
+      .kicker {
+        font-size: 30px;
+        text-transform: uppercase;
+        letter-spacing: 0.13em;
+        font-weight: 700;
+      }
+      svg text {
+        font-family: Display, sans-serif;
       }
     </style>
   </head>
   <body>
     <div
-      id="root"
+      id="main"
       data-composition-id="main"
-      data-start="0"
-      data-duration="31"
       data-width="1920"
       data-height="1080"
+      data-start="0"
+      data-duration="42"
     >
-      <div id="paper"></div>
-      <div
-        id="hook"
-        data-composition-id="hook"
-        data-composition-src="compositions/hook.html"
+      <audio
+        class="clip"
+        id="score"
         data-start="0"
-        data-duration="5.4"
-        data-track-index="1"
-        data-track-kind="graphics"
-        data-width="1920"
-        data-height="1080"
-        style="z-index: 1"
-      ></div>
-      <div
-        id="result"
-        data-composition-id="result"
-        data-composition-src="compositions/result.html"
-        data-start="5.4"
-        data-duration="4.4"
-        data-track-index="2"
-        data-track-kind="graphics"
-        data-width="1920"
-        data-height="1080"
-        style="z-index: 2"
-      ></div>
-      <div
-        id="reveal"
-        data-composition-id="reveal"
-        data-composition-src="compositions/reveal.html"
-        data-start="9.4"
-        data-duration="2.8"
-        data-track-index="3"
-        data-track-kind="graphics"
-        data-width="1920"
-        data-height="1080"
-        style="z-index: 3"
-      ></div>
-      <div
-        id="lobby"
-        data-composition-id="lobby"
-        data-composition-src="compositions/lobby.html"
-        data-start="12.2"
-        data-duration="3.2"
-        data-track-index="4"
-        data-track-kind="graphics"
-        data-width="1920"
-        data-height="1080"
-        style="z-index: 4"
-      ></div>
-      <div
-        id="screens"
-        data-composition-id="screens"
-        data-composition-src="compositions/screens.html"
+        data-duration="42"
+        data-track-index="40"
+        src="out/score.wav"
+      ></audio>
+      <video
+        style="position: absolute; inset: 0"
+        id="drawing"
+        class="clip"
+        data-start="0"
+        data-duration="12.2"
+        data-track-index="31"
+        muted
+        playsinline
+        src="out/drawing.mp4"
+        width="1920"
+        height="1080"
+      ></video>
+      <section class="clip" id="s1" data-start="12.2" data-duration="3.2" data-track-index="2">
+        <div class="kicker" style="left: 168px; top: 249px; font-size: 30px; color: #5744df">
+          Private rooms
+        </div>
+        <div class="line" style="left: 168px; top: 327px; font-size: 105px; color: #151429">
+          Your room.
+        </div>
+        <div class="line" style="left: 168px; top: 442px; font-size: 105px; color: #5744df">
+          Your rules.
+        </div>
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path
+            class="trace"
+            d="M175 668 q80 -54 156 0 t156 0 t156 0 t156 0"
+            stroke="#674ef2"
+            stroke-width="23"
+            stroke-linecap="round"
+          /></svg
+        ><img
+          class="shot"
+          src="out/players.png"
+          alt="players"
+          style="left: 854px; top: 295px; width: 936px; height: 440px"
+        />
+      </section>
+      <video
+        style="position: absolute; inset: 0"
+        id="group"
+        class="clip"
         data-start="15.4"
-        data-duration="3.4"
-        data-track-index="5"
-        data-track-kind="graphics"
-        data-width="1920"
-        data-height="1080"
-        style="z-index: 5"
-      ></div>
-      <div
-        id="languages"
-        data-composition-id="languages"
-        data-composition-src="compositions/languages.html"
-        data-start="18.8"
-        data-duration="2.6"
-        data-track-index="6"
-        data-track-kind="graphics"
-        data-width="1920"
-        data-height="1080"
-        style="z-index: 6"
-      ></div>
-      <div
-        id="claim"
-        data-composition-id="claim"
-        data-composition-src="compositions/claim.html"
-        data-start="21.4"
-        data-duration="2.6"
-        data-track-index="7"
-        data-track-kind="graphics"
-        data-width="1920"
-        data-height="1080"
-        style="z-index: 7"
-      ></div>
-      <div
-        id="podium"
-        data-composition-id="podium"
-        data-composition-src="compositions/podium.html"
-        data-start="24.0"
-        data-duration="3.4"
-        data-track-index="8"
-        data-track-kind="graphics"
-        data-width="1920"
-        data-height="1080"
-        style="z-index: 8"
-      ></div>
-      <div
-        id="endcard"
-        data-composition-id="endcard"
-        data-composition-src="compositions/endcard.html"
-        data-start="27.0"
-        data-duration="4"
-        data-track-index="9"
-        data-track-kind="graphics"
-        data-width="1920"
-        data-height="1080"
-        style="z-index: 9"
-      ></div>
+        data-duration="11.6"
+        data-track-index="31"
+        muted
+        playsinline
+        src="out/group.mp4"
+        width="1920"
+        height="1080"
+      ></video>
+      <section class="clip" id="s3" data-start="27" data-duration="3.5" data-track-index="4">
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path
+            class="trace"
+            d="M-50 910 Q80 800 164 923 T370 913 T585 953"
+            stroke="#ffcd38"
+            stroke-width="26"
+            stroke-linecap="round"
+          />
+        </svg>
+        <div class="kicker" style="left: 168px; top: 247px; font-size: 30px; color: #5744df">
+          Beyond the podium
+        </div>
+        <div class="line" style="left: 168px; top: 325px; font-size: 101px; color: #151429">
+          Team Battle
+        </div>
+        <div class="line" style="left: 168px; top: 436px; font-size: 101px; color: #5744df">
+          and replays
+        </div>
+        <div
+          class="line"
+          style="
+            left: 168px;
+            top: 589px;
+            font-size: 41px;
+            color: #151429;
+            letter-spacing: -0.025em;
+            font-weight: 500;
+          "
+        >
+          Draw again or watch it back.
+        </div>
+        <img
+          class="shot"
+          src="out/art.png"
+          alt="art"
+          style="left: 984px; top: 180px; width: 784px; height: 622px"
+        />
+      </section>
+      <section class="clip" id="s4" data-start="30.5" data-duration="4.5" data-track-index="5">
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path d="M0 0v1080 M0 0h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M80 0v1080 M0 80h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M160 0v1080 M0 160h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M240 0v1080 M0 240h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M320 0v1080 M0 320h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M400 0v1080 M0 400h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M480 0v1080 M0 480h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M560 0v1080 M0 560h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M640 0v1080 M0 640h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M720 0v1080 M0 720h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M800 0v1080 M0 800h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M880 0v1080 M0 880h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M960 0v1080 M0 960h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1040 0v1080 M0 1040h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1120 0v1080 M0 1120h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1200 0v1080 M0 1200h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1280 0v1080 M0 1280h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1360 0v1080 M0 1360h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1440 0v1080 M0 1440h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1520 0v1080 M0 1520h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1600 0v1080 M0 1600h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1680 0v1080 M0 1680h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1760 0v1080 M0 1760h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1840 0v1080 M0 1840h1920" stroke="#ffcd38" opacity=".067" />
+        </svg>
+        <div class="kicker" style="left: 165px; top: 117px; font-size: 30px; color: #5744df">
+          How it works / WebSockets
+        </div>
+        <div class="line" style="left: 160px; top: 182px; font-size: 81px; color: #151429">
+          One server connects every player
+        </div>
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path
+            class="trace"
+            d="M573.0 520h215.0l-20 -17m20 17 -20 17"
+            stroke="#5744df"
+            stroke-width="6"
+            stroke-linecap="round"
+          />
+          <path
+            class="trace"
+            d="M1128.0 520h215.0l-20 -17m20 17 -20 17"
+            stroke="#5744df"
+            stroke-width="6"
+            stroke-linecap="round"
+          />
+          <g transform="translate(405.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#cbc1ff"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#cbc1ff"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#cbc1ff" stroke-width="3" />
+              <text y="12" font-size="46" font-weight="700" fill="#cbc1ff" text-anchor="middle">
+                Draw
+              </text>
+              <text y="193" font-size="37" fill="#151429" text-anchor="middle">Browser</text>
+            </g>
+          </g>
+          <g transform="translate(960.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#cbc1ff"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#cbc1ff"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#cbc1ff" stroke-width="3" />
+              <text y="12" font-size="46" font-weight="700" fill="#cbc1ff" text-anchor="middle">
+                Live
+              </text>
+              <text y="193" font-size="37" fill="#151429" text-anchor="middle">WebSockets</text>
+            </g>
+          </g>
+          <g transform="translate(1515.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#cbc1ff"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#cbc1ff"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#cbc1ff" stroke-width="3" />
+              <text y="12" font-size="46" font-weight="700" fill="#cbc1ff" text-anchor="middle">
+                Sync
+              </text>
+              <text y="193" font-size="37" fill="#151429" text-anchor="middle">Shared canvas</text>
+            </g>
+          </g>
+        </svg>
+        <div
+          class="line"
+          style="left: 166px; top: 812px; font-size: 41px; color: #5744df; letter-spacing: -0.018em"
+        ></div>
+      </section>
+      <section class="clip" id="s5" data-start="35" data-duration="4.5" data-track-index="6">
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path d="M0 0v1080 M0 0h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M80 0v1080 M0 80h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M160 0v1080 M0 160h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M240 0v1080 M0 240h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M320 0v1080 M0 320h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M400 0v1080 M0 400h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M480 0v1080 M0 480h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M560 0v1080 M0 560h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M640 0v1080 M0 640h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M720 0v1080 M0 720h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M800 0v1080 M0 800h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M880 0v1080 M0 880h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M960 0v1080 M0 960h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1040 0v1080 M0 1040h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1120 0v1080 M0 1120h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1200 0v1080 M0 1200h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1280 0v1080 M0 1280h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1360 0v1080 M0 1360h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1440 0v1080 M0 1440h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1520 0v1080 M0 1520h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1600 0v1080 M0 1600h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1680 0v1080 M0 1680h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1760 0v1080 M0 1760h1920" stroke="#ffcd38" opacity=".067" />
+          <path d="M1840 0v1080 M0 1840h1920" stroke="#ffcd38" opacity=".067" />
+        </svg>
+        <div class="kicker" style="left: 165px; top: 117px; font-size: 30px; color: #5744df">
+          How to host / Helm
+        </div>
+        <div class="line" style="left: 160px; top: 182px; font-size: 81px; color: #151429">
+          Host it on your own terms
+        </div>
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path
+            class="trace"
+            d="M573.0 520h215.0l-20 -17m20 17 -20 17"
+            stroke="#5744df"
+            stroke-width="6"
+            stroke-linecap="round"
+          />
+          <path
+            class="trace"
+            d="M1128.0 520h215.0l-20 -17m20 17 -20 17"
+            stroke="#5744df"
+            stroke-width="6"
+            stroke-linecap="round"
+          />
+          <g transform="translate(405.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#cbc1ff"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#cbc1ff"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#cbc1ff" stroke-width="3" />
+              <text y="12" font-size="46" font-weight="700" fill="#cbc1ff" text-anchor="middle">
+                Run
+              </text>
+              <text y="193" font-size="37" fill="#151429" text-anchor="middle">One container</text>
+            </g>
+          </g>
+          <g transform="translate(960.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#cbc1ff"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#cbc1ff"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#cbc1ff" stroke-width="3" />
+              <text y="12" font-size="46" font-weight="700" fill="#cbc1ff" text-anchor="middle">
+                Drain
+              </text>
+              <text y="193" font-size="37" fill="#151429" text-anchor="middle">
+                Finish games first
+              </text>
+            </g>
+          </g>
+          <g transform="translate(1515.0 520) scale(0.94)">
+            <g class="slab">
+              <path
+                d="M-182 0v33L0 130l182-97V0"
+                fill="#17344a"
+                stroke="#cbc1ff"
+                stroke-width="3"
+              />
+              <path
+                d="M0 -96L182 0 0 96 -182 0Z"
+                fill="#102337"
+                stroke="#cbc1ff"
+                stroke-width="4"
+              />
+              <path d="M0 98v32" stroke="#cbc1ff" stroke-width="3" />
+              <text y="12" font-size="46" font-weight="700" fill="#cbc1ff" text-anchor="middle">
+                Ship
+              </text>
+              <text y="193" font-size="37" fill="#151429" text-anchor="middle">
+                Roll out updates
+              </text>
+            </g>
+          </g>
+        </svg>
+        <div
+          class="line"
+          style="left: 166px; top: 812px; font-size: 41px; color: #5744df; letter-spacing: -0.018em"
+        >
+          Enable the optional drain gate to protect active games.
+        </div>
+      </section>
+      <section class="clip" id="s6" data-start="39.5" data-duration="2.5" data-track-index="7">
+        <div class="line" style="left: 180px; top: 270px; font-size: 248px; color: #151429">
+          Kritzel
+        </div>
+        <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+          <path
+            class="trace"
+            d="M199 559 q80 -54 156 0 t156 0 t156 0 t156 0"
+            stroke="#674ef2"
+            stroke-width="23"
+            stroke-linecap="round"
+          />
+        </svg>
+        <div class="line" style="left: 189px; top: 676px; font-size: 68px; color: #5744df">
+          Draw it. Guess it. Host it.
+        </div>
+        <img
+          class="shot"
+          src="out/art.png"
+          alt="art"
+          style="left: 962px; top: 140px; width: 810px; height: 736px"
+        />
+      </section>
     </div>
+    <script src="out/dist/gsap.min.js"></script>
     <script>
-      window.__timelines['main'] = gsap.timeline({ paused: true });
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      function shot(id, at) {
+        const root = document.querySelector(id);
+        function enter(selector, from, duration, stagger, delay = 0) {
+          const targets = root.querySelectorAll(selector);
+          if (targets.length)
+            tl.from(targets, { ...from, duration, stagger, ease: 'power3.out' }, at + delay);
+        }
+        enter('.kicker', { x: -26, opacity: 0 }, 0.36, 0);
+        enter('.line', { clipPath: 'inset(0 100% 0 0)', x: -18 }, 0.34, 0.06, 0.02);
+        enter('.shot', { scale: 0.93, x: 36, opacity: at === 0 ? 1 : 0 }, 0.6, 0.12);
+        enter('.slab', { y: -45, opacity: 0 }, 0.6, 0.77, 0.15);
+        enter('.detail', { x: -42, opacity: 0 }, 0.55, 1.05, 0.25);
+        const dur = Number(root.dataset.duration);
+        if (root.querySelector('.slab') && root.querySelector('.trace')) {
+          const flow = root.querySelectorAll('.trace');
+          flow.forEach((path, j) =>
+            tl.to(
+              path,
+              { strokeWidth: 12, duration: 0.36, repeat: 1, yoyo: true },
+              at + 1 + j * 1.35,
+            ),
+          );
+        }
+        if (root.querySelector('.shot') && !root.querySelector('.swap')) {
+          tl.to(
+            root.querySelectorAll('.shot'),
+            { scale: 1.034, duration: dur - 0.7, ease: 'sine.inOut' },
+            at + 0.65,
+          );
+        }
+        if (root.querySelector('svg circle')) {
+          tl.to(
+            root.querySelectorAll('svg circle[r="11"],svg circle[r="8"]'),
+            { y: 48, duration: dur, ease: 'sine.inOut' },
+            at,
+          );
+        }
+        if (root.querySelector('.detail') || root.querySelector('.trace')) {
+          const note = root.querySelector(':scope > .line:last-child');
+          if (note) tl.from(note, { opacity: 0, duration: 0.42 }, at + dur * 0.23);
+        }
+        for (const path of root.querySelectorAll('.trace')) {
+          const length = path.getTotalLength();
+          tl.fromTo(
+            path,
+            { strokeDasharray: length, strokeDashoffset: length },
+            { strokeDashoffset: 0, duration: 0.72, ease: 'power2.inOut' },
+            at + 0.35,
+          );
+        }
+        for (const el of root.querySelectorAll('.swap:not(.frame0)')) tl.set(el, { opacity: 0 }, 0);
+      }
+
+      shot('#s1', 12.2);
+
+      shot('#s3', 27);
+      shot('#s4', 30.5);
+      shot('#s5', 35);
+      shot('#s6', 39.5);
+      window.__timelines.main = tl;
     </script>
   </body>
 </html>

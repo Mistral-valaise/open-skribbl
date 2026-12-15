@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Kritzel</title>
+    <style>
+      @font-face {
+        font-family: Display;
+        src: url('assets/fonts/bricolage-grotesque.woff2');
+        font-weight: 200 800;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        font-family: Display, sans-serif;
+        font-weight: 600;
+        background: #ffffff;
+        color: #151429;
+      }
+      #main,
+      section,
+      main {
+        width: 1920px;
+        height: 1080px;
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
+      section,
+      main {
+        background: #ffffff;
+      }
+      div,
+      img,
+      svg {
+        position: absolute;
+      }
+      img {
+        object-fit: contain;
+      }
+      .line {
+        white-space: nowrap;
+        letter-spacing: -0.048em;
+        line-height: 1.04;
+        font-weight: 700;
+      }
+      .kicker {
+        font-size: 30px;
+        text-transform: uppercase;
+        letter-spacing: 0.13em;
+        font-weight: 700;
+      }
+      svg text {
+        font-family: Display, sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="kicker" style="left: 160px; top: 170px; font-size: 32px; color: #5744df">
+        Open source / Draw &amp; guess
+      </div>
+      <div class="line" style="left: 140px; top: 224px; font-size: 246px; color: #151429">
+        Kritzel
+      </div>
+      <svg viewBox="0 0 1920 1080" width="1920" height="1080" fill="none">
+        <path
+          class="trace"
+          d="M174 507 q80 -54 156 0 t156 0 t156 0 t156 0"
+          stroke="#674ef2"
+          stroke-width="23"
+          stroke-linecap="round"
+        />
+      </svg>
+      <div class="line" style="left: 160px; top: 620px; font-size: 78px; color: #151429">
+        Your game night.
+      </div>
+      <div class="line" style="left: 160px; top: 714px; font-size: 78px; color: #5744df">
+        Your server.
+      </div>
+      <img
+        class="shot"
+        src="out/art.png"
+        alt="art"
+        style="left: 975px; top: 98px; width: 798px; height: 635px"
+      /><img
+        class="shot"
+        src="out/players.png"
+        alt="players"
+        style="left: 968px; top: 716px; width: 812px; height: 288px; border-radius: 24px"
+      />
+    </main>
+  </body>
+</html>

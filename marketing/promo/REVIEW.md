@@ -1,29 +1,17 @@
-# Review
+# Delivery review
 
-The state of the film at the render of 27 November 2026.
+The first cut supplies the original drawing, guesses, phone and podium. The invitation has been replaced by a crop of the player roster. The longer holds on hosting and the closing wordmark keep the text readable.
 
-## Creative calls
+| Resolution  | File size in bytes | Frames |
+| ----------- | -----------------: | -----: |
+| 1920 × 1080 |          5,703,747 |   1260 |
+| 1280 × 720  |          3,405,689 |   1260 |
 
-- Storyline A of `STORYLINES.md`: the film opens inside a drawing that is being guessed and names the game only after the turn has ended. B (a moment in a team's day) and C (one command, as an endless zoom) were not built; both would have needed interfaces that are not Kritzel's.
-- Two worlds: white paper for words, the recorded interface for proof. The accent colour appears on the squiggle and on "No ads." only.
-- The guesses beside the drawing are the chat lines of the recorded game, set large. Points are never typeset: they appear only as the interface shows them, because they change by a few points with every recording.
-- No sound, as requested.
+The master measures -16.02 LUFS integrated and -2.97 dBTP after AAC encoding.
+FFmpeg decoded the entire file. The checks cover H.264, 30 fps, yuv420p, fast start,
+48 kHz stereo AAC, caption order and duration, and the delivery size limits.
 
-## Measured
-
-- `hyperframes check`: no errors. Two warnings are kept on purpose: `film_silent` (silence was requested) and `nested_media_start_basis_ambiguous` on the turn-end clip, whose start is local to its scene as intended.
-- The closing line is on screen for 3.2 s (the check asks for 2.85 s).
-
-## Looked at
-
-- The beat sheet, the strips across every cut and the sheet at phone width (`hyperframes snapshot --review`), plus single frames at 4.9, 7.3, 11.6, 14.9, 18.4, 29.5 and 30.75 s.
-- First frame: paper, the drawer's name and a half-drawn tower; it is not empty.
-- Fixes after the first pass: the five guesses moved up, because the last one touched the waves of the drawing; the crop of the canvas ends above its rounded corners, which showed as two dark specks.
-
-## Not checked
-
-- The rendered file was not watched at full speed by a person. Motion between the sampled frames was judged from strips, not from playback.
-
-## Weakest shot
-
-- "Four languages" (18.8 to 21.4 s): the home screen changes its labels, which is a small change in a small window. A recording of a game played in German, with the word mask and the chat in that language, would prove more.
+Reviewed frames at 2, 13, 25, 33, 41 seconds for legibility, cropping, spelling and
+overlap. The review also covers the 16:9 README image. The composition keeps its SVG
+and text in one timeline. Decorative geometry intentionally extends past the frame.
+HyperFrames reported no errors. See [the edit timings](SPEC.md) and [rebuild instructions](README.md).

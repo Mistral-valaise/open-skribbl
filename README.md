@@ -12,9 +12,9 @@ One command starts it, one link invites your friends, and nobody is tracked whil
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Mistral-valaise/open-skribbl/badge)](https://scorecard.dev/viewer/?uri=github.com/Mistral-valaise/open-skribbl)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-6a5af9)](LICENSE)
 
-<a href="marketing/promo/dist/kritzel-promo.mp4"><img src="docs/assets/readme/preview.gif" alt="A lighthouse is drawn stroke by stroke while three players guess: a tower, a candle, a rocket, and finally the lighthouse" width="840"></a>
+[![Kritzel lighthouse drawing and four players](docs/assets/readme/kritzel-hero.webp)](marketing/promo/dist/kritzel-promo.mp4)
 
-[Watch the 30-second film](marketing/promo/dist/kritzel-promo.mp4) · [Host it](#host-it-in-one-command) · [See the screens](#a-round-in-pictures) · [Read the docs](#documentation)
+[**▶ Watch the trailer · 0:42 · with sound**](marketing/promo/dist/kritzel-promo.mp4) · [English captions](marketing/promo/dist/kritzel-promo.vtt) · [Host it](#host-it-in-one-command) · [See the screens](#a-round-in-pictures) · [Read the docs](#documentation)
 
 </div>
 
@@ -37,6 +37,8 @@ The image is built once, played through by the test suite, scanned for known vul
 
 ## A round in pictures
 
+<a href="marketing/promo/dist/kritzel-promo.mp4"><img src="docs/assets/readme/preview.gif" alt="A lighthouse is drawn stroke by stroke while three players guess: a tower, a candle, a rocket, and finally the lighthouse" width="840"></a>
+
 | Gather in the lobby                                                                                           | Draw the word                                                                                                        |
 | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | ![The lobby with four players, the room code, the invite link and the settings](docs/assets/readme/lobby.png) | ![The drawer's view: a lighthouse on the canvas, the toolbar and the chat with guesses](docs/assets/readme/game.png) |
@@ -57,7 +59,7 @@ The same game on a phone, including the moment the keyboard opens:
   <img src="docs/assets/readme/phone-results.png" alt="The results on a phone" width="250">
 </p>
 
-Every picture here, and every frame of the film, is a recording of a real game: [`scripts/readme-media.mjs`](scripts/readme-media.mjs) plays one in four browsers and captures it.
+The gameplay in the trailer and these screenshots comes from a real game. [`scripts/readme-media.mjs`](scripts/readme-media.mjs) plays one in four browsers and captures it.
 
 ## What you get
 

@@ -17,3 +17,6 @@ deploy/helm/*/Chart.lock
 marketing/promo/.hyperframes
 marketing/promo/assets/clips
 marketing/promo/renders
+
+# Local captures and temporary render files
+marketing/promo/out

@@ -1,55 +1,29 @@
-# Promo film
+# Kritzel film
 
-A 31-second film about Kritzel, 1920 × 1080, silent, in English. The rendered file is [`dist/kritzel-promo.mp4`](dist/kritzel-promo.mp4); a release attaches it as an asset. The short loop at the top of the repository's README is cut from it.
+The [shot list](SPEC.md) follows the English caption timings. The timeline is
+`index.html`, the static poster is `hero.html` and the score is `music.py`.
+Production tools are separate from the deployed application.
 
-Everything on screen that shows the game is a recording of a real game. Nothing is mocked or redrawn: `scripts/readme-media.mjs` starts the server, plays a game in four browsers and records what they show.
+## Rebuild on a development machine
 
-## Files
+1. Install Node 24 with npm, Python 3.14 and FFmpeg with libx264, AAC and ffprobe.
+   Use a full Git checkout so `footage.sh` can read the original 31-second film from its pinned source commit. A shallow clone needs the history first. The original source timeline is preserved as `legacy.html.template` alongside its scenes and `retime.mjs`.
+2. Activate a disposable Python virtual environment and run the following in this directory.
 
-| File                     | Content                                                                       |
-| ------------------------ | ----------------------------------------------------------------------------- |
-| `index.html`             | The film: nine scenes on one timeline                                         |
-| `compositions/*.html`    | One scene each                                                                |
-| `assets/fonts/`          | Bricolage Grotesque, the display typeface of the game (SIL Open Font License) |
-| `assets/clips/`          | The recorded footage. Not in the repository; recorded as described below      |
-| `retime.mjs`             | Fits the trims and speeds of the scenes to a new recording                    |
-| `STORYLINES.md`          | The three storylines that were considered                                     |
-| `SPEC.md`                | The brief of the one that was built: look, motion and shots, in numbers       |
-| `REVIEW.md`              | What was checked before the render, and what was not                          |
-| `dist/kritzel-promo.mp4` | The rendered film                                                             |
-
-## Rebuild it
-
-The film is made with [HyperFrames](https://hyperframes.heygen.com), which renders HTML to video frame by frame; it needs Node.js, ffmpeg and a network connection for its own download and for GSAP, which the compositions load from a CDN at render time. None of this is part of the game or its image.
-
-Record the footage (about three minutes; needs `pnpm install` and ffmpeg):
-
-```bash
-node scripts/readme-media.mjs --clips marketing/promo/assets/clips
+```sh
+python -m pip install numpy==2.4.3 playwright==1.58.0 Pillow==13.0.0
+PLAYWRIGHT_SKIP_BROWSER_GC=1 python -m playwright install chromium
+bash render.sh
 ```
 
-A new recording has slightly different timings, and scores that differ by a few points. Fit the scenes to it:
+3. Expect the [master](../../marketing/promo/dist/kritzel-promo.mp4) and [hero](../../docs/assets/readme/kritzel-hero.webp).
+   See [the review](REVIEW.md) and check the five `out/review-1920-*.png` frames.
+   The smaller web copy is in `out/` and shares the same caption file.
+4. If a browser capture or validation fails, fix the source and rerun. Keep the existing
+   files until the review passes. To undo the change, revert the media commit.
 
-```bash
-node marketing/promo/retime.mjs
-```
-
-Check, look at it, render:
-
-```bash
-cd marketing/promo && npm run check
-```
-
-```bash
-cd marketing/promo && npm run dev
-```
-
-```bash
-cd marketing/promo && npm run render -- --output dist/kritzel-promo.mp4 --quality delivery --video-frame-format png
-```
-
-The preview loop of the repository's README is the first twelve seconds of the film as a GIF:
-
-```bash
-ffmpeg -t 12.1 -i marketing/promo/dist/kritzel-promo.mp4 -vf "fps=12,scale=840:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" -loop 0 docs/assets/readme/preview.gif
-```
+The first setup downloads the render tools. GSAP is loaded locally. After setup,
+use `npx --yes hyperframes@0.9.104 preview` to edit or inspect the composition.
+The music uses a fixed seed. Captured game scores, timing and browser rendering may
+vary. To repeat an encode with the same inputs, keep `out/` and run `bash encode.sh`.
+Change timings in the timeline and the VTT together.

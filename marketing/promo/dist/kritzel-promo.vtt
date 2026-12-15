@@ -1,0 +1,22 @@
+WEBVTT
+
+00:00.200 --> 00:05.400
+Watch a live round of Kritzel: one player draws on a shared canvas while friends guess in real time.
+
+00:05.500 --> 00:12.200
+Fast guesses earn speed points, close guesses get instant hints, and every turn reveals the full drawing.
+
+00:12.300 --> 00:18.800
+Host private ad-free rooms with custom rules, room locks, local QR invites, and responsive desktop and mobile screens.
+
+00:18.900 --> 00:24.000
+Play in English, German, Spanish, and French with self-hosted privacy and zero external trackers.
+
+00:24.100 --> 00:30.600
+Celebrate winners on the podium and download drawings from the turn-by-turn replay gallery.
+
+00:30.700 --> 00:37.200
+Configured with one Helm chart: isolated ADMIN_PORT drain-safe upgrades, Cosign-signed multi-arch images, and OpenTelemetry SLOs.
+
+00:37.300 --> 00:39.800
+Kritzel v1.2.0 — self-hosted multiplayer drawing at github.com/Mistral-valaise/open-skribbl.

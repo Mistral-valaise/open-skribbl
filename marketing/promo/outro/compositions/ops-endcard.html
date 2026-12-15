@@ -1,0 +1,89 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+    .bg {
+      position: absolute;
+      inset: 0;
+      background: url('assets/hero-banner.jpg') center/cover no-repeat;
+      opacity: 0.32;
+      filter: blur(4px);
+    }
+    .scrim {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(15, 23, 42, 0.55), rgba(15, 23, 42, 0.92));
+    }
+    .wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .pill {
+      padding: 12px 26px;
+      border-radius: 999px;
+      background: rgba(249, 115, 22, 0.16);
+      border: 1px solid rgba(251, 146, 60, 0.5);
+      color: #fdba74;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 24px;
+    }
+    h2 {
+      font-size: 112px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+    .url {
+      margin-top: 34px;
+      padding: 18px 38px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 32px;
+      color: #7dd3fc;
+      font-weight: 700;
+    }
+    .meta {
+      margin-top: 24px;
+      font-size: 24px;
+      color: #cbd5e1;
+    }
+  </style>
+  <div id="root" data-composition-id="ops-endcard" data-width="1920" data-height="1080">
+    <div class="bg"></div>
+    <div class="scrim"></div>
+    <div class="wrap">
+      <div class="pill" id="ke-p">Self-Hosted · Ad-Free · v1.2.0</div>
+      <h2 id="ke-t">KRITZEL</h2>
+      <div class="url" id="ke-u">github.com/Mistral-valaise/open-skribbl</div>
+      <div class="meta" id="ke-m">mistraln.de · Docker · Helm · OpenTelemetry</div>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#root', { opacity: 0 }, { opacity: 1, duration: 0.3 }, 0);
+      tl.fromTo(
+        ['#ke-p', '#ke-t', '#ke-u', '#ke-m'],
+        { opacity: 0, y: 20 },
+        { opacity: 1, y: 0, duration: 0.4, stagger: 0.12, ease: 'power3.out' },
+        0.15,
+      );
+      window.__timelines['ops-endcard'] = tl;
+    })();
+  </script>
+</template>

@@ -1,0 +1,167 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 20% 25%, rgba(249, 115, 22, 0.2), transparent 45%),
+        radial-gradient(circle at 82% 75%, rgba(56, 189, 248, 0.22), transparent 48%), #0f172a;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+    }
+    .grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+      background-size: 60px 60px;
+    }
+    .top {
+      position: absolute;
+      left: 96px;
+      right: 96px;
+      top: 76px;
+      text-align: center;
+    }
+    .kicker {
+      display: inline-block;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: rgba(249, 115, 22, 0.16);
+      border: 1px solid rgba(251, 146, 60, 0.45);
+      color: #fdba74;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      margin-bottom: 20px;
+    }
+    h2 {
+      font-size: 68px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+    .sub {
+      margin-top: 14px;
+      font-size: 28px;
+      color: #cbd5e1;
+    }
+    .cards {
+      position: absolute;
+      left: 88px;
+      right: 88px;
+      top: 340px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 28px;
+    }
+    .card {
+      padding: 32px 26px;
+      border-radius: 22px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .card.hl {
+      border-color: rgba(56, 189, 248, 0.65);
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.14), rgba(15, 23, 42, 0.95));
+    }
+    .pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 19px;
+      font-weight: 700;
+      color: #7dd3fc;
+      padding: 6px 12px;
+      border-radius: 8px;
+      background: rgba(56, 189, 248, 0.14);
+      align-self: flex-start;
+    }
+    .card h3 {
+      font-size: 29px;
+      font-weight: 800;
+    }
+    .card p {
+      font-size: 22px;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+    .foot {
+      position: absolute;
+      left: 88px;
+      right: 88px;
+      bottom: 84px;
+      padding: 24px 36px;
+      border-radius: 18px;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      display: flex;
+      justify-content: space-between;
+      font-size: 24px;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+  </style>
+  <div id="root" data-composition-id="ops-config" data-width="1920" data-height="1080">
+    <div class="grid"></div>
+    <div class="top">
+      <div class="kicker" id="ok">How Kritzel Runs &amp; Configures</div>
+      <h2 id="oh">One Helm chart. Zero interrupted games.</h2>
+      <p class="sub" id="os">Built for Junior DevOps clarity and production SRE reliability.</p>
+    </div>
+    <div class="cards">
+      <div class="card" id="oc1">
+        <div class="pill">REACT 19 + FASTIFY</div>
+        <h3>Real-Time Canvas</h3>
+        <p>WebSocket game loop, private rooms, local QR codes, 4 languages (EN/DE/ES/FR).</p>
+      </div>
+      <div class="card hl" id="oc2">
+        <div class="pill">ADMIN_PORT DRAIN</div>
+        <h3>Drain-Safe Upgrades</h3>
+        <p>Argo CD PreSync gate pauses new rooms until active turns finish gracefully.</p>
+      </div>
+      <div class="card" id="oc3">
+        <div class="pill">COSIGN · MULTI-ARCH</div>
+        <h3>Verified Supply Chain</h3>
+        <p>Build-once amd64/arm64 digest, Trivy scanned (0 HIGH CVEs), keyless Cosign signed.</p>
+      </div>
+      <div class="card" id="oc4">
+        <div class="pill">OPENTELEMETRY</div>
+        <h3>Privacy-Safe SLOs</h3>
+        <p>Metrics, logs &amp; traces exported via OTLP without ever logging player secrets.</p>
+      </div>
+    </div>
+    <div class="foot" id="of">
+      <span>1 Replica · Recreate Strategy</span>
+      <span>60s Seat Reservation + 5m Retention</span>
+      <span>Helm Chart for K3s, Kubernetes &amp; OpenShift</span>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#root', { opacity: 0 }, { opacity: 1, duration: 0.35 }, 0);
+      tl.fromTo(
+        ['#ok', '#oh', '#os'],
+        { opacity: 0, y: 22 },
+        { opacity: 1, y: 0, duration: 0.45, stagger: 0.12, ease: 'power3.out' },
+        0.1,
+      );
+      ['#oc1', '#oc2', '#oc3', '#oc4'].forEach((id, i) => {
+        tl.fromTo(
+          id,
+          { opacity: 0, y: 34, scale: 0.95 },
+          { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: 'power3.out' },
+          0.8 + i * 0.25,
+        );
+      });
+      tl.fromTo('#of', { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45 }, 2.2);
+      tl.to('#root', { opacity: 0, duration: 0.3, ease: 'power2.in' }, 6.3);
+      window.__timelines['ops-config'] = tl;
+    })();
+  </script>
+</template>

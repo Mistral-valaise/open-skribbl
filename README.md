@@ -12,9 +12,11 @@ One command starts it, one link invites your friends, and nobody is tracked whil
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Mistral-valaise/open-skribbl/badge)](https://scorecard.dev/viewer/?uri=github.com/Mistral-valaise/open-skribbl)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-6a5af9)](LICENSE)
 
+<a href="marketing/promo/dist/kritzel-promo.mp4"><img src="docs/assets/readme/hero-banner.jpg" alt="Kritzel — Self-Hosted Ad-Free Real-Time Multiplayer Drawing and Guessing Game" width="840"></a>
+
 <a href="marketing/promo/dist/kritzel-promo.mp4"><img src="docs/assets/readme/preview.gif" alt="A lighthouse is drawn stroke by stroke while three players guess: a tower, a candle, a rocket, and finally the lighthouse" width="840"></a>
 
-[Watch the 30-second film](marketing/promo/dist/kritzel-promo.mp4) · [Host it](#host-it-in-one-command) · [See the screens](#a-round-in-pictures) · [Read the docs](#documentation)
+[Watch the 40-second film (with sound &amp; ops overview)](marketing/promo/dist/kritzel-promo.mp4) · [Captions (VTT)](marketing/promo/dist/kritzel-promo.vtt) · [Host it](#host-it-in-one-command) · [See the screens](#a-round-in-pictures) · [Read the docs](#documentation)
 
 </div>
 

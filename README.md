@@ -16,7 +16,7 @@ One command starts it, one link invites your friends, and nobody is tracked whil
 
 <a href="marketing/promo/dist/kritzel-promo.mp4"><img src="docs/assets/readme/preview.gif" alt="A lighthouse is drawn stroke by stroke while three players guess: a tower, a candle, a rocket, and finally the lighthouse" width="840"></a>
 
-[Watch the 42-second film (with sound &amp; ops blueprint)](marketing/promo/dist/kritzel-promo.mp4) · [Captions (VTT)](marketing/promo/dist/kritzel-promo.vtt) · [Credits](marketing/promo/CREDITS.md) · [Host it](#host-it-in-one-command) · [See the screens](#a-round-in-pictures) · [Read the docs](#documentation)
+[**Play Live Demo (kritzel.mistraln.de)**](https://kritzel.mistraln.de) · [Watch the 42-second film (with sound &amp; ops blueprint)](marketing/promo/dist/kritzel-promo.mp4) · [Captions (VTT)](marketing/promo/dist/kritzel-promo.vtt) · [Credits](marketing/promo/CREDITS.md) · [Host it](#host-it-in-one-command) · [See the screens](#a-round-in-pictures) · [Read the docs](#documentation)
 
 </div>
 

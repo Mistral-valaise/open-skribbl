@@ -1,0 +1,215 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background-color: #090e1a;
+      background-image: radial-gradient(rgba(148, 163, 184, 0.16) 1.5px, transparent 1.5px);
+      background-size: 28px 28px;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+    }
+    .topbar {
+      position: absolute;
+      left: 72px;
+      right: 72px;
+      top: 44px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .pill {
+      padding: 10px 22px;
+      border-radius: 10px;
+      background: #fb923c;
+      color: #090e1a;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 800;
+    }
+    .sub {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      color: #94a3b8;
+    }
+    svg.arrows {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      pointer-events: none;
+    }
+    .box {
+      position: absolute;
+      border-radius: 18px;
+      padding: 26px 28px;
+      background: #0f172a;
+      border: 2px solid #2b3a55;
+      box-shadow: 0 22px 50px rgba(0, 0, 0, 0.45);
+    }
+    .box.hl {
+      border-color: #38bdf8;
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.13), #0f172a 75%);
+    }
+    .box h3 {
+      font-size: 32px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+    .tech {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      color: #38bdf8;
+      margin-bottom: 10px;
+    }
+    .box p {
+      font-size: 28px;
+      color: #cbd5e1;
+      line-height: 1.32;
+    }
+    .cap {
+      position: absolute;
+      left: 72px;
+      bottom: 56px;
+      z-index: 10;
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 12px;
+      padding: 18px 28px;
+      font-size: 34px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .cap span {
+      color: #ea580c;
+    }
+  </style>
+  <div id="root" data-composition-id="ops-config" data-width="1920" data-height="1080">
+    <div class="topbar">
+      <div class="pill">How Kritzel Runs &amp; Configures</div>
+      <div class="sub">v1.2.0 · Helm + OpenShift + OpenTelemetry</div>
+    </div>
+
+    <svg class="arrows" viewBox="0 0 1920 1080">
+      <defs>
+        <marker id="ka-o" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+          <path d="M0,1 L9,5 L0,9" fill="none" stroke="#fb923c" stroke-width="2.2" />
+        </marker>
+        <marker id="ka-b" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+          <path d="M0,1 L9,5 L0,9" fill="none" stroke="#38bdf8" stroke-width="2.2" />
+        </marker>
+      </defs>
+      <path
+        id="ka1"
+        d="M 484 370 L 586 370"
+        fill="none"
+        stroke="#fb923c"
+        stroke-width="3.5"
+        stroke-dasharray="120"
+        stroke-dashoffset="120"
+        opacity="0"
+        marker-end="url(#ka-o)"
+      />
+      <path
+        id="ka2"
+        d="M 1114 370 L 1226 370"
+        fill="none"
+        stroke="#38bdf8"
+        stroke-width="3.5"
+        stroke-dasharray="130"
+        stroke-dashoffset="130"
+        opacity="0"
+        marker-end="url(#ka-b)"
+      />
+      <path
+        id="ka3"
+        d="M 850 534 L 850 618"
+        fill="none"
+        stroke="#38bdf8"
+        stroke-width="3.5"
+        stroke-dasharray="110"
+        stroke-dashoffset="110"
+        opacity="0"
+        marker-end="url(#ka-b)"
+      />
+      <path
+        id="ka4"
+        d="M 1480 534 L 1480 618"
+        fill="none"
+        stroke="#fb923c"
+        stroke-width="3.5"
+        stroke-dasharray="110"
+        stroke-dashoffset="110"
+        opacity="0"
+        marker-end="url(#ka-o)"
+      />
+    </svg>
+
+    <div class="box" id="kn1" style="left: 72px; top: 220px; width: 410px; height: 310px">
+      <h3>React 19 SPA</h3>
+      <div class="tech">[4 Languages · QR]</div>
+      <p>Zero ads, local QR invites, mobile &amp; desktop canvas.</p>
+    </div>
+
+    <div class="box hl" id="kn2" style="left: 588px; top: 220px; width: 524px; height: 310px">
+      <h3>Fastify + WebSockets</h3>
+      <div class="tech">[1 Replica · Recreate]</div>
+      <p>60s seat reservations, 5m room retention &amp; pure reducer.</p>
+    </div>
+
+    <div class="box hl" id="kn3" style="left: 1228px; top: 220px; width: 620px; height: 310px">
+      <h3>ADMIN_PORT Drain Gate</h3>
+      <div class="tech">[Argo CD PreSync Hook]</div>
+      <p>Pauses new rooms (503) &amp; lets active drawing turns finish.</p>
+    </div>
+
+    <div class="box" id="kn4" style="left: 588px; top: 620px; width: 524px; height: 210px">
+      <h3>Cosign + Trivy</h3>
+      <div class="tech">[Multi-Arch Digest]</div>
+      <p>0 HIGH CVEs on Alpine 3.25 + signed OCI release.</p>
+    </div>
+
+    <div class="box" id="kn5" style="left: 1228px; top: 620px; width: 620px; height: 210px">
+      <h3>OpenTelemetry SLOs</h3>
+      <div class="tech">[Privacy-Safe OTLP]</div>
+      <p>Metrics, logs &amp; traces with zero player secrets.</p>
+    </div>
+
+    <div class="cap" id="koc1">
+      One Helm chart. <span>Active drawing turns are never cut short.</span>
+    </div>
+  </div>
+  <script>
+    (() => {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#root', { opacity: 0 }, { opacity: 1, duration: 0.35 }, 0);
+      tl.fromTo('#kn1', { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.4 }, 0.2);
+      tl.to('#ka1', { opacity: 1, strokeDashoffset: 0, duration: 0.35 }, 0.65);
+      tl.fromTo('#kn2', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.4 }, 0.9);
+      tl.to('#ka2', { opacity: 1, strokeDashoffset: 0, duration: 0.35 }, 1.45);
+      tl.fromTo('#kn3', { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.4 }, 1.7);
+      tl.to(
+        ['#ka3', '#ka4'],
+        { opacity: 1, strokeDashoffset: 0, duration: 0.4, stagger: 0.2 },
+        2.4,
+      );
+      tl.fromTo(
+        ['#kn4', '#kn5'],
+        { opacity: 0, y: 18 },
+        { opacity: 1, y: 0, duration: 0.4, stagger: 0.2 },
+        2.65,
+      );
+      tl.fromTo(
+        '#koc1',
+        { opacity: 0, y: 16 },
+        { opacity: 1, y: 0, duration: 0.45, ease: 'expo.out' },
+        1.8,
+      );
+      tl.to(['#kn1', '#kn4', '#kn5'], { opacity: 0.38, duration: 0.45 }, 4.5);
+      tl.to('#root', { opacity: 0, duration: 0.3, ease: 'power2.in' }, 6.85);
+      window.__timelines['ops-config'] = tl;
+    })();
+  </script>
+</template>

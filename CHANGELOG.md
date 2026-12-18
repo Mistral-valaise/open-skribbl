@@ -13,6 +13,22 @@ Notable changes to Kritzel, newest first. The format follows [Keep a Changelog](
 
 - Browser regression coverage for room passwords, locks and reconnects through pause/resume.
 
+## [1.3.0] - 2026-12-18
+
+### Added
+
+- **telemetry**: filter /healthz spans, extract W3C traceparent, and enrich gameplay span attributes ([#40](https://github.com/Mistral-valaise/open-skribbl/pull/40))
+- **marketing**: upgrade Kritzel promo video with CC-BY lofi music, ops blueprint outro & README banner ([#37](https://github.com/Mistral-valaise/open-skribbl/pull/37))
+
+### Fixed
+
+- **container**: run apk upgrade --no-cache in runtime image to patch Alpine CVEs ([#41](https://github.com/Mistral-valaise/open-skribbl/pull/41))
+- **deploy**: fail closed on incomplete preflight checks (AC-016-30) ([#31](https://github.com/Mistral-valaise/open-skribbl/pull/31))
+
+### Changed
+
+- **readme**: add live demo link (kritzel.mistraln.de) ([#39](https://github.com/Mistral-valaise/open-skribbl/pull/39))
+
 ## [1.2.0] - 2026-12-14
 
 ### Added
@@ -75,6 +91,7 @@ The first release: the complete game, a way to host it in one command, and a rel
 
 - Created by [Mistral N](https://mistraln.de/). The interface names its author in the footer of the home, join and solo screens.
 
+[1.3.0]: https://github.com/Mistral-valaise/open-skribbl/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Mistral-valaise/open-skribbl/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Mistral-valaise/open-skribbl/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/Mistral-valaise/open-skribbl/compare/v1.0.0...v1.1.0

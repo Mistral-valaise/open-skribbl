@@ -17,14 +17,16 @@ import {
 } from '@opentelemetry/api';
 import {
   boundedLabels,
+  boundedSpanAttributes,
   LOG_ATTRIBUTE_ALLOWLIST,
   METRICS,
   SPANS,
   type Labels,
   type MetricKey,
+  type SpanAttributes,
 } from './contract.js';
 import type { PresetIdGenerator } from './browserIds.js';
-import type { Signal } from './observe.js';
+import type { RoomSnapshot, Signal } from './observe.js';
 import type { TraceIds } from './traceparent.js';
 
 type KeysOfKind<K extends string> = {
@@ -53,9 +55,22 @@ export interface TelemetryParts {
 
 export interface SpanOptions {
   kind?: SpanKind;
-  labels?: Labels;
+  labels?: SpanAttributes;
   /** Remote or explicit parent; defaults to the active context. */
   parent?: Context;
+}
+
+function roomAttrs(room?: RoomSnapshot): SpanAttributes {
+  if (!room) return {};
+  return {
+    'kritzel.room.phase': room.phase,
+    'kritzel.language': room.language,
+    'kritzel.game.mode': room.mode,
+    'kritzel.players.count': room.players,
+    'kritzel.spectators.count': room.spectators,
+    'kritzel.rounds.total': room.roundsTotal,
+    ...(room.roundCurrent === undefined ? {} : { 'kritzel.round.current': room.roundCurrent }),
+  };
 }
 
 /**
@@ -133,7 +148,10 @@ export class Telemetry {
     const parent = options.parent ?? context.active();
     const span = this.tracer.startSpan(
       name,
-      { kind: options.kind ?? SpanKind.INTERNAL, attributes: boundedLabels(options.labels ?? {}) },
+      {
+        kind: options.kind ?? SpanKind.INTERNAL,
+        attributes: boundedSpanAttributes(options.labels ?? {}),
+      },
       parent,
     );
     const fail = (error: unknown) => {
@@ -169,7 +187,10 @@ export class Telemetry {
   startSpan(name: string, options: SpanOptions = {}): Span {
     return this.tracer.startSpan(
       name,
-      { kind: options.kind ?? SpanKind.INTERNAL, attributes: boundedLabels(options.labels ?? {}) },
+      {
+        kind: options.kind ?? SpanKind.INTERNAL,
+        attributes: boundedSpanAttributes(options.labels ?? {}),
+      },
       options.parent ?? context.active(),
     );
   }
@@ -181,10 +202,10 @@ export class Telemetry {
   }
 
   /** A span for work that already happened, as a child of the active span. */
-  private pastSpan(name: string, startedAt: number, labels: Labels, failed = false): void {
+  private pastSpan(name: string, startedAt: number, labels: SpanAttributes, failed = false): void {
     const span = this.tracer.startSpan(name, {
       startTime: startedAt,
-      attributes: boundedLabels(labels),
+      attributes: boundedSpanAttributes(labels),
     });
     if (failed) span.setStatus({ code: SpanStatusCode.ERROR });
     span.end();
@@ -264,7 +285,11 @@ export class Telemetry {
           this.pastSpan(
             signal.outcome === 'resumed' ? SPANS.roomReconnect : SPANS.roomJoin,
             startedAt,
-            labels,
+            {
+              ...labels,
+              ...roomAttrs(signal.room),
+              ...(signal.awayMs === undefined ? {} : { 'kritzel.away_ms': signal.awayMs }),
+            },
             signal.outcome === 'rejected' && signal.validity === 'valid',
           );
           break;
@@ -274,12 +299,16 @@ export class Telemetry {
           break;
         case 'gameStarted':
           this.count('gamesStarted');
-          this.pastSpan(SPANS.gameStart, startedAt, {});
+          this.pastSpan(SPANS.gameStart, startedAt, roomAttrs(signal.room));
           break;
         case 'gameCompleted':
           this.count('gamesCompleted');
           this.record('gameDuration', signal.durationMs / 1000, { 'kritzel.outcome': 'finished' });
-          this.pastSpan(SPANS.gameEnd, startedAt, { 'kritzel.outcome': 'finished' });
+          this.pastSpan(SPANS.gameEnd, startedAt, {
+            'kritzel.outcome': 'finished',
+            'kritzel.duration_ms': signal.durationMs,
+            ...roomAttrs(signal.room),
+          });
           break;
         case 'gameAborted':
           this.count('gamesAborted', { 'kritzel.reason': signal.reason });
@@ -287,6 +316,8 @@ export class Telemetry {
           this.pastSpan(SPANS.gameEnd, startedAt, {
             'kritzel.outcome': 'aborted',
             'kritzel.reason': signal.reason,
+            'kritzel.duration_ms': signal.durationMs,
+            ...roomAttrs(signal.room),
           });
           break;
         case 'turnEnded':
@@ -294,11 +325,14 @@ export class Telemetry {
           break;
         case 'guess':
           this.count('guesses', { 'kritzel.outcome': signal.outcome });
-          this.pastSpan(SPANS.guessEvaluate, startedAt, { 'kritzel.outcome': signal.outcome });
+          this.pastSpan(SPANS.guessEvaluate, startedAt, {
+            'kritzel.outcome': signal.outcome,
+            ...roomAttrs(signal.room),
+          });
           break;
         case 'drawRelayed':
           // Only sampled drawing operations carry a span (spec 015, "Spans").
-          if (this.tracing) this.pastSpan(SPANS.drawingRelay, startedAt, {});
+          if (this.tracing) this.pastSpan(SPANS.drawingRelay, startedAt, roomAttrs(signal.room));
           break;
         case 'rejected':
           // Counted by the gateway, which knows the message type.

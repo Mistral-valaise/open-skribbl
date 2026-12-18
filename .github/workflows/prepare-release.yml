@@ -97,14 +97,7 @@ jobs:
 
           1. Review the drafted \`CHANGELOG.md\` entries, \`package.json\`, and Helm \`Chart.yaml\` version bumps.
           2. Merge this pull request into \`main\`.
-          3. Wait for the **Release** workflow on \`main\` to build, test, scan, and sign \`sha-<commit>\`.
-          4. Create and push the release tag from that commit on \`main\`:
-
-             \`\`\`bash
-             git fetch origin main
-             git tag v$VERSION origin/main
-             git push origin v$VERSION
-             \`\`\`
+          3. The **Release** workflow on \`main\` automatically builds, tests, scans, signs, promotes \`$VERSION\` / \`latest\`, creates git tag \`v$VERSION\`, pushes the OCI Helm chart, and publishes the GitHub Release — no manual \`git tag\` step is required.
           EOF
 
           existing="$(gh pr list --head "$branch" --base main --state open --json number --jq '.[0].number // empty')"

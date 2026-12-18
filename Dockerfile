@@ -30,7 +30,9 @@ WORKDIR /app
 
 # Apply Alpine OS security patches (e.g. busybox/openssl/zlib) even before
 # upstream Node base-image rebuilds catch up, without running Node.js under emulation.
-RUN apk upgrade --no-cache
+# Two passes handle apk-tools self-upgrade under QEMU arm64, where the first pass
+# may exit after upgrading apk-tools without applying remaining package updates.
+RUN apk upgrade --no-cache && apk upgrade --no-cache
 
 # The server is `node main.js` and nothing else. The package managers of the
 # base image are never run here, and their modules are where the image scan

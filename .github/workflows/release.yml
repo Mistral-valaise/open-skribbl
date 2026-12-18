@@ -41,20 +41,23 @@ jobs:
       image: ${{ steps.plan.outputs.image }}
       version: ${{ steps.plan.outputs.version }}
       build_version: ${{ steps.plan.outputs.build_version }}
+      tag_name: ${{ steps.plan.outputs.tag_name }}
       tags: ${{ steps.plan.outputs.tags }}
       release: ${{ steps.plan.outputs.release }}
-      # Set on a tag only: the image its commit already has.
+      # Set on a tag when its commit already has an image in GHCR.
       digest: ${{ steps.image.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # A tag run asks whether its commit is on main.
+          # A tag run asks whether its commit is on main, and main checks existing version tags.
           fetch-depth: 0
       - name: Tags, version, and for a release the tag and the changelog
         id: plan
-        run: node scripts/release.mjs plan
+        run: |
+          git fetch --quiet --tags origin
+          node scripts/release.mjs plan
       - name: Require the tagged commit to be on main
-        if: steps.plan.outputs.release == 'true'
+        if: github.ref_type == 'tag' && steps.plan.outputs.release == 'true'
         run: |
           set -euo pipefail
           git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main'
@@ -64,28 +67,50 @@ jobs:
           fi
       - name: Find the image of the tagged commit
         id: image
-        if: steps.plan.outputs.release == 'true'
+        if: github.ref_type == 'tag' && steps.plan.outputs.release == 'true'
         env:
           IMAGE: ${{ steps.plan.outputs.image }}
           TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          if ! digest="$(docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')"; then
-            echo "::error::No image $IMAGE:sha-$GITHUB_SHA. A release promotes the image built from its commit on main: wait for the Release run of that commit to push it, then run this workflow again."
-            exit 1
+          resolve_digest() {
+            docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}' 2>/dev/null || true
+          }
+          digest="$(resolve_digest)"
+          if [ -z "$digest" ]; then
+            # Wait if main's Release run for this commit is still in flight.
+            for _ in $(seq 1 24); do
+              in_flight="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&head_sha=$GITHUB_SHA&per_page=5" \
+                --jq '[.workflow_runs[] | select(.status == "queued" or .status == "in_progress")] | length' 2>/dev/null || echo 0)"
+              if [ "$in_flight" = "0" ]; then
+                break
+              fi
+              echo "Waiting 15s for in-flight main Release build of $GITHUB_SHA..."
+              sleep 15
+              digest="$(resolve_digest)"
+              if [ -n "$digest" ]; then
+                break
+              fi
+            done
           fi
-          if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
-            echo "::error::'$digest' is not an image digest (sha256:<64 hex digits>)."
-            exit 1
+          if [ -n "$digest" ]; then
+            if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
+              echo "::error::'$digest' is not an image digest (sha256:<64 hex digits>)."
+              exit 1
+            fi
+            echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No image $IMAGE:sha-$GITHUB_SHA yet; building it in this run."
+            echo "digest=" >> "$GITHUB_OUTPUT"
           fi
-          echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
   # The only build. Its one tag is immutable and nobody pulls it by accident.
   build:
     name: Build sha-<commit>
     needs: plan
-    if: github.ref_type == 'branch'
+    if: github.ref_type == 'branch' || needs.plan.outputs.digest == ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -223,18 +248,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
           if [ "$RELEASE" != true ]; then
             # An older run that finishes late must not move edge backwards.
-            head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
             if [ "$head" != "$GITHUB_SHA" ]; then
               echo "::notice::main is at $head by now. edge is left to the run of that commit; this image stays available as sha-$GITHUB_SHA."
               exit 0
             fi
           fi
-          tags=()
-          for tag in $TAGS; do tags+=(--tag "$IMAGE:$tag"); done
-          docker buildx imagetools create "${tags[@]}" "$IMAGE@$DIGEST"
+          promote_tags=()
           for tag in $TAGS; do
+            if [ "$tag" = "edge" ] && [ "$head" != "$GITHUB_SHA" ]; then
+              echo "::notice::main is at $head by now; skipping edge while promoting release tags."
+              continue
+            fi
+            promote_tags+=("$tag")
+          done
+          tags=()
+          for tag in "${promote_tags[@]}"; do tags+=(--tag "$IMAGE:$tag"); done
+          docker buildx imagetools create "${tags[@]}" "$IMAGE@$DIGEST"
+          for tag in "${promote_tags[@]}"; do
             actual="$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{.Manifest.Digest}}')"
             if ! [ "$actual" = "$DIGEST" ]; then
               echo "::error::$IMAGE:$tag is $actual, not the tested digest $DIGEST."
@@ -246,14 +279,14 @@ jobs:
             echo
             echo "\`$IMAGE@$DIGEST\`"
             echo
-            for tag in $TAGS; do echo "- \`$IMAGE:$tag\`"; done
+            for tag in "${promote_tags[@]}"; do echo "- \`$IMAGE:$tag\`"; done
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # The GitHub Release of a version tag: changelog, digest, how to verify the
-  # signature, the bill of materials and the Helm chart.
+  # The GitHub Release of a version tag or an unreleased version on main:
+  # changelog, digest, how to verify the signature, the bill of materials and the Helm chart.
   release:
     name: GitHub Release
-    needs: [plan, promote]
+    needs: [plan, build, promote]
     if: ${{ !cancelled() && needs.promote.result == 'success' && needs.plan.outputs.release == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -262,10 +295,14 @@ jobs:
       packages: write
     env:
       IMAGE: ${{ needs.plan.outputs.image }}
-      DIGEST: ${{ needs.plan.outputs.digest }}
+      DIGEST: ${{ needs.build.outputs.digest || needs.plan.outputs.digest }}
       VERSION: ${{ needs.plan.outputs.version }}
+      TAG_NAME: ${{ needs.plan.outputs.tag_name }}
+      KRITZEL_RELEASE: 'true'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - name: Verify anonymous pull by digest
         run: |
           set -euo pipefail
@@ -314,10 +351,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            # A second run for the same tag refreshes what the first one made.
-            gh release edit "$GITHUB_REF_NAME" --title "Kritzel $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
-            gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/assets/* --clobber
+          git fetch --quiet --tags origin
+          if git show-ref --verify --quiet "refs/tags/$TAG_NAME"; then
+            tag_commit="$(git rev-parse "refs/tags/$TAG_NAME^{commit}")"
+            if [ "$tag_commit" != "$GITHUB_SHA" ]; then
+              echo "::error::Tag $TAG_NAME already exists at $tag_commit, not $GITHUB_SHA."
+              exit 1
+            fi
           else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --title "Kritzel $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/assets/*
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG_NAME" "$GITHUB_SHA" -m "Kritzel $VERSION"
+            git push origin "refs/tags/$TAG_NAME"
+          fi
+          if gh release view "$TAG_NAME" > /dev/null 2>&1; then
+            # A second run for the same tag refreshes what the first one made.
+            gh release edit "$TAG_NAME" --title "Kritzel $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release upload "$TAG_NAME" "$RUNNER_TEMP"/assets/* --clobber
+          else
+            gh release create "$TAG_NAME" --verify-tag --title "Kritzel $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/assets/*
           fi

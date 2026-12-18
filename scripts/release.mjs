@@ -12,6 +12,7 @@
 //       Prints the notes of the GitHub Release for the tag in GITHUB_REF_NAME.
 //   node scripts/release.mjs chart-values --digest sha256:… <values.yaml>
 //       Points a copy of the chart's values at the released image.
+import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -22,10 +23,21 @@ const SHORT_COMMIT = 7;
 
 /**
  * What a run of the release workflow publishes.
- * A push to main sets `edge`; a tag `vX.Y.Z` that equals the package version
- * sets `X.Y.Z`, `X.Y` and `latest`. Anything else is refused.
+ * A push to main sets `edge`, or automatically publishes a full release
+ * (`edge`, `X.Y.Z`, `X.Y`, `latest`) when `package.json` carries a new
+ * unreleased version with a matching CHANGELOG section and no `vX.Y.Z` tag yet.
+ * A tag `vX.Y.Z` that equals the package version sets `X.Y.Z`, `X.Y` and
+ * `latest`. Anything else is refused.
  */
-export function plan({ refType, refName, sha, repository, version }) {
+export function plan({
+  refType,
+  refName,
+  sha,
+  repository,
+  version,
+  tagExists = true,
+  hasChangelog = false,
+}) {
   if (!/^[0-9a-f]{40}$/.test(sha ?? '')) throw new Error(`'${sha}' is not a commit id.`);
   if (!repository) throw new Error('The repository name is missing.');
   if (!version) throw new Error('The root package.json has no version.');
@@ -48,10 +60,24 @@ export function plan({ refType, refName, sha, repository, version }) {
           `Tag the commit that sets the version: v${version}.`,
       );
     }
-    return { ...base, tags: [version, `${match[2]}.${match[3]}`, 'latest'], release: true };
+    return {
+      ...base,
+      tagName: refName,
+      tags: [version, `${match[2]}.${match[3]}`, 'latest'],
+      release: true,
+    };
   }
   if (refType === 'branch' && refName === 'main') {
-    return { ...base, tags: ['edge'], release: false };
+    const match = RELEASE_TAG.exec(`v${version}`);
+    if (tagExists === false && hasChangelog === true && match) {
+      return {
+        ...base,
+        tagName: `v${version}`,
+        tags: ['edge', version, `${match[2]}.${match[3]}`, 'latest'],
+        release: true,
+      };
+    }
+    return { ...base, tagName: '', tags: ['edge'], release: false };
   }
   throw new Error(
     `Images are published from main and from vX.Y.Z tags, not from ${refType} '${refName}'.`,
@@ -109,13 +135,16 @@ export function releaseNotes({
   serverUrl,
   sha,
   changelog,
+  workflowRef,
 }) {
   if (!DIGEST.test(digest ?? '')) {
     throw new Error(`'${digest}' is not an image digest (sha256:<64 hex digits>).`);
   }
   const [major, minor] = version.split('.');
   const owner = repository.split('/')[0].toLowerCase();
-  const identity = `${serverUrl}/${repository}/.github/workflows/release.yml@refs/tags/v${version}`;
+  const identity = workflowRef
+    ? `${serverUrl}/${workflowRef}`
+    : `${serverUrl}/${repository}/.github/workflows/release.yml@refs/tags/v${version}`;
   return `${changelog}
 
 ## Container image
@@ -186,14 +215,36 @@ function option(args, name) {
   return value;
 }
 
+function gitTagExists(tagName) {
+  if (process.env.KRITZEL_RELEASE_TAG_EXISTS === 'true') return true;
+  if (process.env.KRITZEL_RELEASE_TAG_EXISTS === 'false') return false;
+  const check = spawnSync('git', ['rev-parse', '-q', '--verify', `refs/tags/${tagName}`], {
+    encoding: 'utf8',
+  });
+  return check.status === 0;
+}
+
+function hasChangelogSection(version) {
+  try {
+    changelog(version);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function context() {
   const env = process.env;
+  const version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+  const isMainBranch = env.GITHUB_REF_TYPE === 'branch' && env.GITHUB_REF_NAME === 'main';
   return plan({
     refType: env.GITHUB_REF_TYPE,
     refName: env.GITHUB_REF_NAME,
     sha: env.GITHUB_SHA,
     repository: env.GITHUB_REPOSITORY,
-    version: JSON.parse(readFileSync('package.json', 'utf8')).version,
+    version,
+    tagExists: isMainBranch ? gitTagExists(`v${version}`) : true,
+    hasChangelog: isMainBranch ? hasChangelogSection(version) : false,
   });
 }
 
@@ -209,6 +260,7 @@ function main([command, ...args]) {
       `image=${planned.image}`,
       `version=${planned.version}`,
       `build_version=${planned.buildVersion}`,
+      `tag_name=${planned.tagName}`,
       `tags=${planned.tags.join(' ')}`,
       `release=${planned.release}`,
     ];
@@ -217,7 +269,9 @@ function main([command, ...args]) {
     console.log(outputs.join('\n'));
   } else if (command === 'notes') {
     const planned = context();
-    if (!planned.release) throw new Error('Release notes are written for a version tag only.');
+    if (!planned.release && process.env.KRITZEL_RELEASE !== 'true') {
+      throw new Error('Release notes are written for a version tag only.');
+    }
     process.stdout.write(
       releaseNotes({
         version: planned.version,
@@ -228,6 +282,7 @@ function main([command, ...args]) {
         serverUrl: process.env.GITHUB_SERVER_URL ?? 'https://github.com',
         sha: process.env.GITHUB_SHA,
         changelog: changelog(planned.version),
+        workflowRef: process.env.GITHUB_WORKFLOW_REF,
       }),
     );
   } else if (command === 'chart-values') {

@@ -28,6 +28,10 @@ ENV NODE_ENV=production \
     PORT=3000
 WORKDIR /app
 
+# Apply Alpine OS security patches (e.g. busybox/openssl/zlib) even before
+# upstream Node base-image rebuilds catch up, without running Node.js under emulation.
+RUN apk upgrade --no-cache
+
 # The server is `node main.js` and nothing else. The package managers of the
 # base image are never run here, and their modules are where the image scan
 # finds vulnerabilities (spec 017), so they do not ship.

@@ -126,7 +126,7 @@ describe('build once (spec 017)', () => {
     expect(read('Dockerfile')).toContain('ARG KRITZEL_VERSION');
   });
 
-  it('AC-017-29: only the runtime stage is built for the target platform, and it runs nothing but a removal', () => {
+  it('AC-017-29: only the runtime stage is built for the target platform, and it runs no Node.js under emulation', () => {
     const stages = read('Dockerfile')
       .split(/^(?=FROM )/m)
       .filter((stage) => stage.startsWith('FROM '));
@@ -135,10 +135,10 @@ describe('build once (spec 017)', () => {
     // Install and compile once, natively: the output is the same for every platform.
     expect(build).toMatch(/^FROM --platform=\$BUILDPLATFORM \S+ AS build$/m);
     expect(build).toContain('RUN pnpm build');
-    // The runtime stage follows the target platform and executes no Node.js under emulation.
+    // The runtime stage follows the target platform and executes only Alpine OS patching + cleanup (zero Node.js under emulation).
     expect(runtime).toMatch(/^FROM (?!--platform)\S+$/m);
     const commands = [...runtime.matchAll(/^RUN (\S+)/gm)].map((match) => match[1]);
-    expect(commands).toEqual(['rm']);
+    expect(commands).toEqual(['apk', 'rm']);
   });
 
   it('AC-017-26: the runtime stage removes the package managers of the base image', () => {

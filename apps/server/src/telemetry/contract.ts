@@ -127,6 +127,38 @@ export type Labels = Partial<Record<LabelName, string>> & {
   'http.response.status_code'?: number;
 };
 
+/**
+ * Bounded string attributes allowed on trace spans (never Prometheus metric labels,
+ * so they add rich diagnostic context without expanding metric series cardinality).
+ */
+export const SPAN_ATTRIBUTE_VALUES = {
+  'kritzel.language': ['en', 'de', 'es', 'fr'],
+  'kritzel.game.mode': ['classic', 'team'],
+  'kritzel.room.phase': ['lobby', 'choosing', 'drawing', 'turnEnd', 'gameEnd'],
+  'url.scheme': ['http', 'https'],
+  'network.protocol.name': ['http', 'websocket'],
+} as const;
+
+export type SpanStringAttrName = keyof typeof SPAN_ATTRIBUTE_VALUES;
+
+/** Finite non-negative numeric attributes allowed on trace spans (zero PII). */
+export const SPAN_NUMERIC_ATTRIBUTES = [
+  'http.response.body.size',
+  'kritzel.rooms.active',
+  'kritzel.ws.connections.active',
+  'kritzel.players.count',
+  'kritzel.spectators.count',
+  'kritzel.rounds.total',
+  'kritzel.round.current',
+  'kritzel.duration_ms',
+  'kritzel.away_ms',
+] as const;
+
+export type SpanNumericAttrName = (typeof SPAN_NUMERIC_ATTRIBUTES)[number];
+export type SpanAttributes = Labels &
+  Partial<Record<SpanStringAttrName, string>> &
+  Partial<Record<SpanNumericAttrName, number>>;
+
 /** Reasons that make a refused join the player's or the host's doing (spec 015, "Join validity"). */
 export const EXCLUDED_JOIN_REASONS: readonly string[] = [
   'room_not_found',
@@ -507,8 +539,27 @@ export function boundedLabels(labels: Labels): Record<string, string | number> {
     if (name === 'http.response.status_code') {
       const status = Number(value);
       result[name] = Number.isInteger(status) && status >= 100 && status <= 599 ? status : 0;
-    } else {
+    } else if (name in LABEL_VALUES) {
       result[name] = bounded(name as LabelName, String(value));
+    }
+  }
+  return result;
+}
+
+const NUMERIC_SPAN_SET: ReadonlySet<string> = new Set(SPAN_NUMERIC_ATTRIBUTES);
+
+/** Validates and bounds span attributes (strict allowlist; never free-form player input). */
+export function boundedSpanAttributes(attrs: SpanAttributes): Record<string, string | number> {
+  const result = boundedLabels(attrs);
+  for (const [name, value] of Object.entries(attrs)) {
+    if (value === undefined || name in result) continue;
+    if (name in SPAN_ATTRIBUTE_VALUES) {
+      const allowed = SPAN_ATTRIBUTE_VALUES[name as SpanStringAttrName] as readonly string[];
+      const str = String(value);
+      result[name] = allowed.includes(str) ? str : OTHER;
+    } else if (NUMERIC_SPAN_SET.has(name)) {
+      const num = Number(value);
+      if (Number.isFinite(num) && num >= 0) result[name] = Math.round(num);
     }
   }
   return result;

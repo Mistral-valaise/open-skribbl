@@ -158,7 +158,10 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
 
   const server = Fastify({ trustProxy: options.trustProxy ?? false });
   // Before any route, so every route inherits the hooks.
-  const http = instrumentHttp(server, telemetry);
+  const http = instrumentHttp(server, telemetry, {
+    activeRooms: () => registry.size,
+    wsConnections: () => server.websocketServer?.clients.size ?? 0,
+  });
   await server.register(fastifyWebsocket, {
     options: { maxPayload: MAX_FRAME_BYTES * 4 },
     // Tell participants before their sockets close (spec 007, "Shutdown").
@@ -218,9 +221,11 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
 
         const body = (request.body ?? {}) as { language?: unknown };
         const language = LANGUAGES.find((candidate) => candidate === body.language) ?? 'en';
+        span.setAttribute('kritzel.language', language);
         try {
           const room = registry.create(language);
           span.setAttribute('kritzel.outcome', 'created');
+          span.setAttribute('kritzel.rooms.active', registry.size);
           telemetry.count('roomsCreated', {
             'kritzel.outcome': 'created',
             'kritzel.reason': 'none',

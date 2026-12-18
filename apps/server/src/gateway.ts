@@ -284,7 +284,10 @@ export function handleConnection(
           spanNameForWs(type),
           {
             kind: SpanKind.SERVER,
-            labels,
+            labels: {
+              ...labels,
+              'network.protocol.name': 'websocket',
+            },
             parent:
               options.acceptTraceparent && message?.type === 'join'
                 ? remoteParent(message.traceparent)
@@ -292,8 +295,22 @@ export function handleConnection(
           },
           (span) => {
             const result = handle(message, startedAt);
+            span.setAttribute('kritzel.outcome', result.code ? 'rejected' : 'accepted');
             if (result.code)
               span.setAttribute('kritzel.reason', bounded('kritzel.reason', result.code));
+            if (room) {
+              let players = 0;
+              let spectators = 0;
+              for (const seat of room.state.seats) {
+                if (seat.role === 'spectator') spectators += 1;
+                else players += 1;
+              }
+              span.setAttribute('kritzel.room.phase', room.state.phase);
+              span.setAttribute('kritzel.language', room.state.settings.language);
+              span.setAttribute('kritzel.game.mode', room.state.settings.mode);
+              span.setAttribute('kritzel.players.count', players);
+              span.setAttribute('kritzel.spectators.count', spectators);
+            }
             return result;
           },
         )

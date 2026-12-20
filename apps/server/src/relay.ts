@@ -67,6 +67,28 @@ function singleHeader(value: string | string[] | undefined): string | undefined 
   return undefined;
 }
 
+/** Maps reserved RFC 6455 close codes (e.g. 1005/1006/1015) to a valid sendable code. */
+export function safeCloseCode(code: number): number {
+  if (
+    code === 1000 ||
+    (code >= 1001 && code <= 1003) ||
+    (code >= 1007 && code <= 1011) ||
+    (code >= 3000 && code <= 4999)
+  ) {
+    return code;
+  }
+  return 1011;
+}
+
+function closeSocketSafely(ws: WebSocket, code: number): void {
+  if (ws.readyState !== WebSocket.OPEN && ws.readyState !== WebSocket.CONNECTING) return;
+  try {
+    ws.close(safeCloseCode(code));
+  } catch {
+    ws.terminate();
+  }
+}
+
 /**
  * Relays a single client WebSocket to an allowlisted peer owner over one authenticated hop
  * (spec 018, AC-018-09). Enforces frame size bounds and closes both ends on any error or close.
@@ -109,15 +131,8 @@ export function openPeerRelay(params: {
     if (tornDown) return;
     tornDown = true;
     params.onCleanup();
-    if (
-      params.clientSocket.readyState === WebSocket.OPEN ||
-      params.clientSocket.readyState === WebSocket.CONNECTING
-    ) {
-      params.clientSocket.close(code);
-    }
-    if (upstream.readyState === WebSocket.OPEN || upstream.readyState === WebSocket.CONNECTING) {
-      upstream.close(code);
-    }
+    closeSocketSafely(params.clientSocket, code);
+    closeSocketSafely(upstream, code);
   };
 
   upstream.on('open', () => {
@@ -153,7 +168,7 @@ export function openPeerRelay(params: {
     }
   });
 
-  upstream.on('close', (code) => closeBoth(code >= 1000 && code <= 4999 ? code : 1000));
+  upstream.on('close', (code) => closeBoth(safeCloseCode(code)));
   upstream.on('error', () => {
     params.log('warn', 'peer relay upstream error', { reason: 'relay_failed' });
     closeBoth(1011);

@@ -33,6 +33,14 @@ spec:
       from:
         {{- include "kritzel.peer" $traffic | nindent 8 }}
     {{- end }}
+    {{- if .Values.distributed.enabled }}
+    # Authenticated 1-hop peer relay between the two game replicas only (spec 018).
+    - ports:
+        - port: {{ .Values.service.port }}
+          protocol: TCP
+      from:
+        {{- include "kritzel.peer" $game | nindent 8 }}
+    {{- end }}
     {{- if .Values.drainGate.enabled }}
     # Internal rollout drain-gate PreSync hook only (never public ingress).
     - ports:

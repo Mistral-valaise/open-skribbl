@@ -190,3 +190,12 @@ export const RUM = {
   /** Key of the player's choice in browser storage. */
   storageKey: 'kritzel.rum',
 } as const;
+
+/** Spec 018 — optional distributed 2-replica room failover defaults. */
+export const DISTRIBUTED = {
+  leaseTtlMs: 4_000,
+  leaseRenewMs: 1_200,
+  checkpointTtlMs: 30 * 60_000,
+  recoveryDrawerGraceMs: 15_000,
+  checkpointSchemaVersion: 2,
+} as const;

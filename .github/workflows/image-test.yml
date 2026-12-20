@@ -61,6 +61,32 @@ jobs:
         env:
           KRITZEL_E2E_URL: https://localhost:8443
           KRITZEL_CONTAINER: kritzel
+      - name: Two-replica Valkey SIGKILL failover rehearsal (AC-018-08)
+        run: |
+          set -euo pipefail
+          SECRET="$(openssl rand -hex 16)"
+          docker run -d --name kritzel-valkey --network kritzel-net \
+            valkey/valkey:8.1-alpine@sha256:bed06242130285d540e3ab29a3a4128b72a05aeef0753d89320d5c1bd9a3998f
+          docker run -d --name kritzel-a --network kritzel-net -p 3101:3000 \
+            -e DISTRIBUTED_STORE_URL=redis://kritzel-valkey:6379 \
+            -e REPLICA_ID=replica-a \
+            -e PEER_ENDPOINTS=replica-b=ws://kritzel-b:3000 \
+            -e PEER_SHARED_SECRET="$SECRET" \
+            -e LEASE_TTL_MS=2000 \
+            "$IMAGE"
+          docker run -d --name kritzel-b --network kritzel-net -p 3102:3000 \
+            -e DISTRIBUTED_STORE_URL=redis://kritzel-valkey:6379 \
+            -e REPLICA_ID=replica-b \
+            -e PEER_ENDPOINTS=replica-a=ws://kritzel-a:3000 \
+            -e PEER_SHARED_SECRET="$SECRET" \
+            -e LEASE_TTL_MS=2000 \
+            "$IMAGE"
+          node scripts/failover-rehearsal.mjs \
+            --replica-a http://127.0.0.1:3101 \
+            --replica-b http://127.0.0.1:3102 \
+            --kill-cmd "docker kill --signal=SIGKILL kritzel-a" \
+            --out failover-evidence.json
+          cat failover-evidence.json >> "$GITHUB_STEP_SUMMARY" || true
       - name: Upload Playwright failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -10,9 +10,24 @@
 nameOverride: ''
 fullnameOverride: ''
 
-# Exactly one. Rooms live in the memory of one process (ADR 0001); the chart
-# refuses any other number.
+# Exactly one by default. Rooms live in the memory of one process (ADR 0001).
+# Set `distributed.enabled: true` (spec 018) with private Valkey + peer secrets to run 2 replicas.
 replicaCount: 1
+
+# Optional distributed 2-replica room failover (spec 018). Disabled by default.
+distributed:
+  enabled: false
+  leaseTtlMs: 4000
+  # Existing Secret holding `DISTRIBUTED_STORE_URL` (e.g. rediss://...) — never put values here.
+  storeUrlSecret:
+    name: ''
+    key: url
+  # Existing Secret holding `PEER_SHARED_SECRET` (min 16 chars) for 1-hop authenticated peer relay.
+  peerSecret:
+    name: ''
+    key: secret
+  # Static peer allowlist `<replicaId>=<ws(s)://host:port>,...`
+  peerEndpoints: ''
 
 image:
   repository: ghcr.io/mistral-valaise/open-skribbl

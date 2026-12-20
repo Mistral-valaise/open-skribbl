@@ -73,7 +73,7 @@ processors:
     trace_statements:
       - context: span
         statements:
-          - keep_keys(span.attributes, ["kritzel.ws.message.type", "kritzel.outcome", "kritzel.reason", "kritzel.cause", "kritzel.validity", "kritzel.role", "kritzel.scope", "kritzel.rum.vital", "kritzel.rum.error.kind", "kritzel.rum.timing", "http.request.method", "http.route", "http.response.status_code", "error.type"])
+          - keep_keys(span.attributes, ["kritzel.ws.message.type", "kritzel.outcome", "kritzel.reason", "kritzel.cause", "kritzel.validity", "kritzel.role", "kritzel.scope", "kritzel.rum.vital", "kritzel.rum.error.kind", "kritzel.rum.timing", "kritzel.lease.event", "http.request.method", "http.route", "http.response.status_code", "error.type"])
       - context: spanevent
         statements:
           - keep_keys(spanevent.attributes, [])

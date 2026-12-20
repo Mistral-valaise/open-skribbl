@@ -8,9 +8,34 @@
     "nameOverride": { "type": "string" },
     "fullnameOverride": { "type": "string" },
     "replicaCount": {
-      "description": "Rooms live in the memory of one process (ADR 0001).",
+      "description": "1 by default (ADR 0001); 2 only when distributed.enabled is true (spec 018).",
       "type": "integer",
-      "const": 1
+      "enum": [1, 2]
+    },
+    "distributed": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "leaseTtlMs": { "type": "integer", "minimum": 500, "maximum": 60000 },
+        "storeUrlSecret": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "key": { "type": "string", "minLength": 1 }
+          }
+        },
+        "peerSecret": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string" },
+            "key": { "type": "string", "minLength": 1 }
+          }
+        },
+        "peerEndpoints": { "type": "string" }
+      }
     },
     "image": {
       "type": "object",

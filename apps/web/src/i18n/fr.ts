@@ -291,6 +291,8 @@ export const fr: Messages = {
   'error.server_full': 'Le serveur est plein pour le moment. Réessaie plus tard.',
   'error.server_draining':
     'Une courte mise à jour est en cours. Les nouvelles salles reviennent vite.',
+  'error.store_unavailable':
+    'Le service des salons est temporairement indisponible. Réessaie dans un instant.',
   'error.kicked': 'Tu as été exclu de ce salon.',
   'error.replaced': 'Tu as ouvert ce salon ailleurs.',
   'error.invalid_nickname': 'Ce pseudo ne convient pas.',
@@ -388,6 +390,10 @@ export const fr: Messages = {
   'results.closeLightbox': 'Fermer l’aperçu',
 
   'system.teams_shuffled': 'L’hôte a mélangé les équipes',
+  'system.turn_restarted':
+    'Le salon a été récupéré sur un autre serveur. Ce tour redémarre avec un nouveau mot et tes points précédents sont conservés.',
+  'system.recovery_no_words':
+    'Le salon a été récupéré, mais il ne restait plus de nouveau mot. La partie est en pause pour que l’hôte puisse continuer ou relancer.',
 
   'mode.label': 'Mode de jeu',
   'mode.classic': 'Classique',

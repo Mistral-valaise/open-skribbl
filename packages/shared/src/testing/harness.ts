@@ -103,7 +103,10 @@ export function createHarness(options: HarnessOptions = {}) {
       sessionToken: extra.sessionToken,
     });
     const seat = state.seats.find((candidate) => candidate.connId === conn);
-    return { id: seat?.id ?? '', conn, token: seat?.token ?? '' };
+    const joined = (inbox.get(conn) ?? []).find(
+      (message): message is Extract<ServerMessage, { type: 'joined' }> => message.type === 'joined',
+    );
+    return { id: seat?.id ?? '', conn, token: joined?.sessionToken ?? '' };
   }
 
   const messages = (participant: Participant | string) =>

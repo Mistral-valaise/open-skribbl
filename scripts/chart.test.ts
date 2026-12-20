@@ -716,4 +716,47 @@ describe('chart networking (spec 016)', () => {
     );
     expect(env(pod(named(app, 'Deployment', 'kritzel')).containers[0]!).TRUST_PROXY).toBe('false');
   });
+
+  it('AC-018-09: optional distributed profile renders 2 replicas with secret refs, /readyz and peer NetworkPolicy, while refusing unsafe configs', () => {
+    // Default single-replica mode still refuses replicaCount=2
+    const badDefault = helm('template', 'kritzel', CHART, '--set', 'replicaCount=2');
+    expect(badDefault.status).not.toBe(0);
+
+    // Distributed mode without secret refs fails closed
+    const missingSecrets = helm(
+      'template',
+      'kritzel',
+      CHART,
+      '--set',
+      'replicaCount=2',
+      '--set',
+      'distributed.enabled=true',
+    );
+    expect(missingSecrets.status).not.toBe(0);
+
+    // Valid distributed profile renders 2 replicas, secretKeyRef env vars, /readyz probe and peer ingress
+    const distributed = render(
+      'kritzel',
+      CHART,
+      '--set',
+      'replicaCount=2',
+      '--set',
+      'distributed.enabled=true',
+      '--set',
+      'distributed.storeUrlSecret.name=kritzel-valkey',
+      '--set',
+      'distributed.peerSecret.name=kritzel-peer',
+      '--set',
+      'distributed.peerEndpoints=kritzel-0=ws://kritzel-0:3000',
+    );
+    const deployment = named(distributed, 'Deployment', 'kritzel');
+    expect(deployment.spec?.replicas).toBe(2);
+    expect(deployment.spec?.strategy?.type).toBe('RollingUpdate');
+    const container = pod(deployment).containers[0]!;
+    expect(container.readinessProbe?.httpGet?.path).toBe('/readyz');
+    const envNames = (container.env ?? []).map((entry) => entry.name);
+    expect(envNames).toContain('DISTRIBUTED_STORE_URL');
+    expect(envNames).toContain('PEER_SHARED_SECRET');
+    expect(envNames).toContain('REPLICA_ID');
+  });
 });

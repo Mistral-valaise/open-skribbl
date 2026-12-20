@@ -29,6 +29,7 @@ jobs:
       - name: Build observability Helm dependencies
         if: steps.helm-deps.outputs.cache-hit != 'true'
         run: helm dependency build deploy/helm/kritzel-observability
+      - run: node --test scripts/resolve-image.test.mjs
       - run: pnpm check
       - name: Check package and chart version sync
         run: node scripts/release-prepare.mjs --check

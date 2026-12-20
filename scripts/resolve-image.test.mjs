@@ -21,7 +21,7 @@ const options = {
     return digest;
   },
 };
-test('early, late and repeated tags reuse the exact main digest', async () => {
+test('AC-018-12: early, late and repeated tags reuse the exact main digest', async () => {
   const queue = [
     [],
     [{ ...success, head_sha: 'f'.repeat(40) }],

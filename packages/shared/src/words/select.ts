@@ -38,16 +38,19 @@ export interface PickChoicesInput {
   customOnly: boolean;
   /** Keys (`wordKey`) of words already offered in this game. */
   used: ReadonlySet<string>;
+  /** Keys (`wordKey`) that must never be selected even when the pool wraps (spec 018). */
+  excluded?: ReadonlySet<string>;
   count: number;
   random: () => number;
 }
 
 /**
  * Offers `count` distinct words (spec 006, "Word selection"). Unused words are
- * preferred; when the pool runs dry, used words become available again.
+ * preferred; when the pool runs dry, used words become available again unless
+ * listed in `excluded`.
  */
 export function pickChoices(input: PickChoicesInput): string[] {
-  const { custom, customOnly, used, count, random } = input;
+  const { custom, customOnly, used, excluded, count, random } = input;
   const builtin = customOnly ? [] : input.builtin;
   const chosen: string[] = [];
   const chosenKeys = new Set<string>();
@@ -55,7 +58,7 @@ export function pickChoices(input: PickChoicesInput): string[] {
   const available = (pool: readonly string[], allowUsed: boolean) =>
     pool.filter((word) => {
       const key = wordKey(word);
-      return !chosenKeys.has(key) && (allowUsed || !used.has(key));
+      return !chosenKeys.has(key) && !excluded?.has(key) && (allowUsed || !used.has(key));
     });
 
   for (let slot = 0; slot < count; slot += 1) {

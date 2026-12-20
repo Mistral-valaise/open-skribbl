@@ -30,6 +30,13 @@ describe('workflows (spec 012)', () => {
     expect(ci).toContain('e2e/observability.spec.ts');
   });
 
+  it('AC-018-08: image-test runs the automated 2-replica Valkey SIGKILL failover rehearsal', () => {
+    const imageTest = read('.github/workflows/image-test.yml');
+    expect(imageTest).toContain('valkey/valkey:8.1-alpine@sha256:');
+    expect(imageTest).toContain('scripts/failover-rehearsal.mjs');
+    expect(imageTest).toContain('docker kill --signal=SIGKILL kritzel-a');
+  });
+
   it('AC-012-13: the release workflow publishes amd64 and arm64 images to GHCR', () => {
     const release = read('.github/workflows/release.yml');
     expect(release).toContain('platforms: linux/amd64,linux/arm64');

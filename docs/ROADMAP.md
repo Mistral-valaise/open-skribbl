@@ -14,6 +14,7 @@ A milestone is done when every spec assigned to it is `Implemented`: all its acc
 | **M5** Security & player experience | Transport security, rate limits, heartbeats, memory budgets, room locks/passwords, host controls, drawing UX, QR invite, gallery replay, Team Battle mode, presets, local word packs, and match awards | 013, 014                | Done   |
 | **M6** Cloud-native operations      | Opt-in OpenTelemetry with a local observability stack, SLOs generated with Sloth, a Helm chart and the OpenShift demo deployment.                                                                      | 015, 016                | Done   |
 | **M7** Release process              | Release by promotion of a tested, scanned and signed image, security checks on every change and weekly, pinned actions and tool images                                                                 | 017                     | Done   |
+| **M10** Optional distributed mode   | Opt-in 2-replica Valkey lease fencing, checkpoint migration, token rotation, 1-hop authenticated peer relay, and automated SIGKILL failover evidence                                                   | 018                     | Done   |
 
 ## After v1
 

@@ -1,5 +1,18 @@
-{{- /* The game: one process that holds every room in memory (ADR 0001). */ -}}
-{{- if ne (int .Values.replicaCount) 1 }}
+{{- /* The game: single process by default (ADR 0001), or 2 replicas in explicit distributed mode (spec 018). */ -}}
+{{- if .Values.distributed.enabled }}
+{{- if ne (int .Values.replicaCount) 2 }}
+{{- fail (printf "distributed.enabled requires replicaCount=2, got %v" .Values.replicaCount) }}
+{{- end }}
+{{- if not .Values.distributed.storeUrlSecret.name }}
+{{- fail "distributed.enabled requires distributed.storeUrlSecret.name (reference an existing Secret, never inline credentials)" }}
+{{- end }}
+{{- if not .Values.distributed.peerSecret.name }}
+{{- fail "distributed.enabled requires distributed.peerSecret.name (reference an existing Secret for 1-hop peer relay auth)" }}
+{{- end }}
+{{- if not .Values.networkPolicy.enabled }}
+{{- fail "distributed.enabled requires networkPolicy.enabled=true" }}
+{{- end }}
+{{- else if ne (int .Values.replicaCount) 1 }}
 {{- fail (printf "replicaCount must be 1, got %v: rooms live in the memory of one process (ADR 0001), so a second replica would split the players" .Values.replicaCount) }}
 {{- end }}
 {{- $ctx := dict "root" . "component" "game" }}
@@ -39,11 +52,10 @@ metadata:
   labels:
     {{- include "kritzel.labels" $ctx | nindent 4 }}
 spec:
-  replicas: 1
-  # Never two game processes at once: the old one stops before the new one starts.
-  # Games in progress end; players are told the server is restarting (spec 007).
+  replicas: {{ .Values.replicaCount }}
+  # Single-replica mode uses Recreate; distributed 2-replica mode allows RollingUpdate (spec 018).
   strategy:
-    type: Recreate
+    type: {{ if .Values.distributed.enabled }}RollingUpdate{{ else }}Recreate{{ end }}
   selector:
     matchLabels:
       {{- include "kritzel.selectorLabels" $ctx | nindent 6 }}
@@ -82,6 +94,28 @@ spec:
             - name: ADMIN_PORT
               value: {{ .Values.drainGate.adminPort | quote }}
             {{- end }}
+            {{- if .Values.distributed.enabled }}
+            - name: REPLICA_ID
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: LEASE_TTL_MS
+              value: {{ .Values.distributed.leaseTtlMs | quote }}
+            - name: DISTRIBUTED_STORE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.distributed.storeUrlSecret.name | quote }}
+                  key: {{ .Values.distributed.storeUrlSecret.key | quote }}
+            - name: PEER_SHARED_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.distributed.peerSecret.name | quote }}
+                  key: {{ .Values.distributed.peerSecret.key | quote }}
+            {{- if .Values.distributed.peerEndpoints }}
+            - name: PEER_ENDPOINTS
+              value: {{ .Values.distributed.peerEndpoints | quote }}
+            {{- end }}
+            {{- end }}
             {{- if $otlp }}
             - name: TELEMETRY_ENABLED
               value: 'true'
@@ -113,7 +147,7 @@ spec:
             failureThreshold: 30
           readinessProbe:
             httpGet:
-              path: /healthz
+              path: {{ if .Values.distributed.enabled }}/readyz{{ else }}/healthz{{ end }}
               port: http
             periodSeconds: 10
             timeoutSeconds: 3

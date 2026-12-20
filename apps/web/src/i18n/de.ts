@@ -290,6 +290,8 @@ export const de: Messages = {
   'error.room_full': 'Dieser Raum ist voll.',
   'error.server_full': 'Der Server ist gerade voll. Versuch es später noch einmal.',
   'error.server_draining': 'Ein kurzes Update läuft. Neue Räume sind gleich wieder möglich.',
+  'error.store_unavailable':
+    'Der Raum-Dienst ist kurz nicht erreichbar. Versuch es gleich nochmal.',
   'error.kicked': 'Du wurdest aus diesem Raum entfernt.',
   'error.replaced': 'Du hast diesen Raum woanders geöffnet.',
   'error.invalid_nickname': 'Dieser Spitzname geht nicht.',
@@ -387,6 +389,10 @@ export const de: Messages = {
   'results.closeLightbox': 'Zeichnungsvorschau schließen',
 
   'system.teams_shuffled': 'Der Host hat die Teams neu gemischt',
+  'system.turn_restarted':
+    'Der Raum wurde auf einem anderen Server wiederhergestellt. Dieser Zug startet mit einem neuen Wort, alle bisherigen Punkte bleiben erhalten.',
+  'system.recovery_no_words':
+    'Der Raum wurde wiederhergestellt, aber es war kein neues Wort mehr frei. Das Spiel ist pausiert, damit der Host fortsetzen oder neu starten kann.',
 
   'mode.label': 'Spielmodus',
   'mode.classic': 'Klassisch',

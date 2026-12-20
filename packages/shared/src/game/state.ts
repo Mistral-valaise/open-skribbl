@@ -10,8 +10,10 @@ export interface Seat {
   id: string;
   /** Browser identity, used for kick bans only. */
   clientId: string;
-  /** Secret that resumes the seat. */
+  /** Secret verifier that resumes the seat (hashed by the server runtime, spec 018). */
   token: string;
+  /** Previous token verifier kept across a single reconnect until acknowledged (spec 018). */
+  previousToken: string | null;
   /** Opaque handle of the open connection; null while disconnected. */
   connId: string | null;
   nickname: string;
@@ -20,7 +22,10 @@ export interface Seat {
   /** Team assignment in Team Battle (`null` in classic mode or for spectators). */
   team: Team | null;
   joinedSeq: number;
+  /** Live score displayed during the current turn (committedScore + provisional turn points). */
   score: number;
+  /** Durable score ledger committed only at completed turn boundaries (spec 018). */
+  committedScore: number;
   waiting: boolean;
   /** Time of the last reaction this seat sent, for the cooldown. */
   lastReactionAt: number;
@@ -88,10 +93,16 @@ export interface Game {
   orderIndex: number;
   /** `wordKey`s of words already offered. */
   usedWords: readonly string[];
+  /** Private `wordKey`s of words from interrupted turns that must not be reused (spec 018). */
+  excludedWordKeys: readonly string[];
   turns: readonly CompletedTurn[];
   leftPlayers: readonly LeftPlayer[];
   /** Chronological correct guess timings for team tie-breaking and match awards (spec 013). */
   guessRecords: readonly GuessRecord[];
+  /** Durable guess timings from completed turns only (spec 018). */
+  committedGuessRecords: readonly GuessRecord[];
+  /** Monotonic completed-turn sequence number preventing duplicate awards (spec 018). */
+  turnSeq: number;
   /** Team of the most recent drawer, used to alternate across round boundaries in odd-player games. */
   lastDrawerTeam: Team | null;
   endAfterTurn: boolean;
@@ -118,6 +129,10 @@ export interface RoomState {
   game: Game | null;
   turn: Turn | null;
   phaseEndsAt: number | null;
+  /** Monotonic completed-turn sequence number across the room's lifetime (spec 018). */
+  turnSeq: number;
+  /** Pending recovery notice delivered to reconnecting seats after failover (spec 018). */
+  recoveryNotice: 'turn_restarted' | 'recovery_no_words' | null;
 }
 
 export function createRoomState(code: string, settings: Settings): RoomState {
@@ -136,6 +151,8 @@ export function createRoomState(code: string, settings: Settings): RoomState {
     game: null,
     turn: null,
     phaseEndsAt: null,
+    turnSeq: 0,
+    recoveryNotice: null,
   };
 }
 

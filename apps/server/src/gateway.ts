@@ -16,8 +16,10 @@ import type { WebSocket } from 'ws';
 import type { Logger } from './app.js';
 import type { Clock } from './clock.js';
 import { TokenBucket, WindowCounter, type BoundedBucketMap } from './rateLimit.js';
+import { openPeerRelay, type PeerRelayConfig } from './relay.js';
 import type { RoomRegistry } from './rooms/registry.js';
 import type { Room } from './rooms/room.js';
+import { hashSessionToken } from './rooms/tokenHash.js';
 import {
   bounded,
   DRAW_SPAN_SAMPLE_EVERY,
@@ -42,6 +44,10 @@ export interface GatewayOptions {
   clientIp?: string;
   /** Shared bounded rate-limit table for room password authentication attempts (spec 014). */
   authBuckets?: BoundedBucketMap;
+  /** Static allowlist + HMAC secret for 1-hop internal peer relay (spec 018, AC-018-09). */
+  peerRelay?: PeerRelayConfig;
+  /** Inbound hop count (`1` when arrived over authenticated internal peer relay). */
+  relayHop?: number;
 }
 
 /** What handling one inbound frame came to. */
@@ -49,11 +55,13 @@ interface Handled {
   /** The error code sent back, if the message was refused. */
   code?: ErrorCode;
   signals: readonly Signal[];
+  /** True when the socket was handed off to an authenticated 1-hop peer relay. */
+  relayed?: boolean;
 }
 
 /**
  * One WebSocket connection: parses, validates and rate-limits inbound
- * messages and turns them into room events (docs/ARCHITECTURE.md §4, spec 014).
+ * messages and turns them into room events (docs/ARCHITECTURE.md §4, spec 014, spec 018).
  */
 export function handleConnection(
   socket: WebSocket,
@@ -98,6 +106,8 @@ export function handleConnection(
   let room: Room | undefined;
   let drawOps = 0;
   let closed = false;
+  let relayed = false;
+  let asyncQueue: Promise<void> = Promise.resolve();
 
   let cancelPreJoin: (() => void) | null = null;
   let cancelHeartbeat: (() => void) | null = null;
@@ -122,7 +132,7 @@ export function handleConnection(
   // Pre-join handshake deadline (AC-014-04): close sockets that connect and never join.
   cancelPreJoin = clock.setTimer(startedClock + preJoinTimeoutMs, () => {
     cancelPreJoin = null;
-    if (!room && !closed && socket.readyState === socket.OPEN) {
+    if (!room && !relayed && !closed && socket.readyState === socket.OPEN) {
       log('debug', 'pre-join timeout');
       socket.close(1008, 'join timeout');
     }
@@ -131,10 +141,10 @@ export function handleConnection(
   // Server-initiated ping/pong keepalive (AC-014-05): reap half-open/unresponsive sockets.
   const armHeartbeat = () => {
     clearHeartbeat();
-    if (closed) return;
+    if (closed || relayed) return;
     cancelHeartbeat = clock.setTimer(clock.now() + heartbeatIntervalMs, () => {
       cancelHeartbeat = null;
-      if (closed || socket.readyState !== socket.OPEN) return;
+      if (closed || relayed || socket.readyState !== socket.OPEN) return;
       if (!alive) {
         log('debug', 'heartbeat timeout', { room: room?.code });
         socket.terminate();
@@ -184,7 +194,56 @@ export function handleConnection(
     return { code, signals };
   };
 
-  const handle = (message: ClientMessage | undefined, startedAt: number): Handled => {
+  const checkJoinGuards = (
+    target: Room,
+    message: JoinMessage,
+    startedAt: number,
+  ): { ok: true; resumedSeatId?: string } | { ok: false; handled: Handled } => {
+    const resumedSeatId = target.matchSessionToken(message.sessionToken);
+    if (!resumedSeatId) {
+      if (target.isBanned(message.clientId)) {
+        return { ok: false, handled: refuse('kicked', message, startedAt) };
+      }
+      if (target.state.locked) {
+        return { ok: false, handled: refuse('room_locked', message, startedAt) };
+      }
+      if (target.hasPassword) {
+        const authKey = `${options.clientIp ?? 'unknown'}:${target.code}`;
+        if (options.authBuckets && !options.authBuckets.take(authKey, clock.now())) {
+          telemetry.count('rateLimitHits', { 'kritzel.scope': 'control' });
+          return { ok: false, handled: refuse('rate_limited', message, startedAt) };
+        }
+        const candidate = message.password?.trim() ?? '';
+        if (candidate.length === 0) {
+          return { ok: false, handled: refuse('password_required', message, startedAt) };
+        }
+        if (!target.verifyPassword(candidate)) {
+          return { ok: false, handled: refuse('wrong_password', message, startedAt) };
+        }
+      }
+    }
+    return { ok: true, resumedSeatId };
+  };
+
+  const buildJoinEvent = (message: JoinMessage, resumedSeatId?: string): RoomEvent => {
+    const newToken = randomBytes(16).toString('base64url');
+    return {
+      type: 'join',
+      connId,
+      newId: randomBytes(6).toString('base64url'),
+      newToken,
+      newTokenVerifier: hashSessionToken(newToken),
+      ...(resumedSeatId ? { resumedSeatId } : {}),
+      nickname: message.nickname,
+      avatar: message.avatar,
+      role: message.role,
+      clientId: message.clientId,
+      sessionToken: message.sessionToken,
+    };
+  };
+
+  /** Synchronous handler for zero-config single-container mode (AC-018-01). */
+  const handleSync = (message: ClientMessage | undefined, startedAt: number): Handled => {
     if (!message) return drop('bad_request');
 
     if (message.type === 'join') {
@@ -195,45 +254,14 @@ export function handleConnection(
       const target = registry.get(message.roomCode);
       if (!target) return refuse('room_not_found', message, startedAt);
 
-      const resuming = target.canResume(message.sessionToken);
-      if (!resuming) {
-        if (target.isBanned(message.clientId)) {
-          return refuse('kicked', message, startedAt);
-        }
-        if (target.state.locked) {
-          return refuse('room_locked', message, startedAt);
-        }
-        if (target.hasPassword) {
-          const authKey = `${options.clientIp ?? 'unknown'}:${target.code}`;
-          if (options.authBuckets && !options.authBuckets.take(authKey, clock.now())) {
-            telemetry.count('rateLimitHits', { 'kritzel.scope': 'control' });
-            return refuse('rate_limited', message, startedAt);
-          }
-          const candidate = message.password?.trim() ?? '';
-          if (candidate.length === 0) {
-            return refuse('password_required', message, startedAt);
-          }
-          if (!target.verifyPassword(candidate)) {
-            return refuse('wrong_password', message, startedAt);
-          }
-        }
-      }
+      const guard = checkJoinGuards(target, message, startedAt);
+      if (!guard.ok) return guard.handled;
 
       clearPreJoin();
       room = target;
       room.attach({ id: connId, send, close: () => socket.close(1000) });
       log('info', 'participant connecting', { room: room.code, seats: room.state.seats.length });
-      const signals = room.dispatch({
-        type: 'join',
-        connId,
-        newId: randomBytes(6).toString('base64url'),
-        newToken: randomBytes(16).toString('base64url'),
-        nickname: message.nickname,
-        avatar: message.avatar,
-        role: message.role,
-        clientId: message.clientId,
-        sessionToken: message.sessionToken,
-      });
+      const signals = room.dispatch(buildJoinEvent(message, guard.resumedSeatId));
       const join = signals.find((signal) => signal.kind === 'join');
       return {
         code: join?.outcome === 'rejected' && join.reason !== 'none' ? join.reason : undefined,
@@ -259,19 +287,161 @@ export function handleConnection(
     return { code: signals.find((signal) => signal.kind === 'rejected')?.code, signals };
   };
 
-  socket.on('message', (data, isBinary) => {
+  /** Async handler for distributed mode (lease lookup, 1-hop peer relay, fenced CAS dispatch). */
+  const handleAsync = async (
+    message: ClientMessage | undefined,
+    rawText: string,
+    startedAt: number,
+  ): Promise<Handled> => {
+    if (relayed || closed) return { signals: [] };
+    if (!message) return drop('bad_request');
+
+    if (message.type === 'join') {
+      if (room) return drop('bad_request');
+      if (message.protocolVersion !== PROTOCOL_VERSION) {
+        return refuse('version_mismatch', message, startedAt);
+      }
+      const resolved = await registry.resolveForJoin(message.roomCode);
+      if (closed) return { signals: [] };
+      if (resolved.kind === 'missing') return refuse('room_not_found', message, startedAt);
+      if (resolved.kind === 'store_unavailable') {
+        return refuse('store_unavailable', message, startedAt);
+      }
+      if (resolved.kind === 'remote') {
+        // Strict 1-hop limit + allowlisted peer relay only (AC-018-09). Never redirect browser.
+        if ((options.relayHop ?? 0) >= 1 || !options.peerRelay) {
+          return refuse('room_not_found', message, startedAt);
+        }
+        relayed = true;
+        clearPreJoin();
+        clearHeartbeat();
+        socket.off('message', onMessage);
+        const opened = openPeerRelay({
+          clientSocket: socket,
+          initialRawFrame: rawText,
+          targetOwnerId: resolved.ownerId,
+          config: options.peerRelay,
+          nowMs: clock.now(),
+          log,
+          onCleanup: () => {
+            closed = true;
+          },
+        });
+        if (!opened) {
+          relayed = false;
+          return refuse('room_not_found', message, startedAt);
+        }
+        return { signals: [], relayed: true };
+      }
+
+      const target = resolved.room;
+      const guard = checkJoinGuards(target, message, startedAt);
+      if (!guard.ok) return guard.handled;
+
+      clearPreJoin();
+      room = target;
+      room.attach({ id: connId, send, close: () => socket.close(1000) });
+      log('info', 'participant connecting', { room: room.code, seats: room.state.seats.length });
+      const signals = await room.dispatchAsync(buildJoinEvent(message, guard.resumedSeatId));
+      const join = signals.find((signal) => signal.kind === 'join');
+      return {
+        code: join?.outcome === 'rejected' && join.reason !== 'none' ? join.reason : undefined,
+        signals,
+      };
+    }
+
+    const participantId = room?.participantOf(connId);
+    if (!room || !participantId) return drop('bad_request');
+
+    const scope = rateLimitScope(message.type);
+    if (scope !== null && !buckets[scope].take(clock.now())) {
+      telemetry.count('rateLimitHits', { 'kritzel.scope': scope });
+      return drop('rate_limited');
+    }
+
+    if (message.type === 'room.password.set') {
+      const signals = await room.setPasswordAsync(participantId, message.password);
+      return { code: signals.find((signal) => signal.kind === 'rejected')?.code, signals };
+    }
+
+    const signals = await room.dispatchAsync(toEvent(message, participantId));
+    return { code: signals.find((signal) => signal.kind === 'rejected')?.code, signals };
+  };
+
+  const recordHandled = (
+    message: ClientMessage | undefined,
+    handled: Handled,
+    startedAt: number,
+  ) => {
+    if (!telemetry.enabled || handled.relayed) return;
+    const type = message?.type ?? 'invalid';
+    const labels = { 'kritzel.ws.message.type': type } as const;
+    const seconds = (telemetry.now() - startedAt) / 1000;
+    telemetry.count('wsMessages', {
+      ...labels,
+      'kritzel.outcome': handled.code ? 'rejected' : 'accepted',
+    });
+    if (handled.code) {
+      telemetry.count('messagesRejected', { ...labels, 'kritzel.reason': handled.code });
+    }
+    telemetry.record('wsMessageDuration', seconds, labels);
+    for (const signal of handled.signals) {
+      if (signal.kind === 'join' && signal.outcome !== 'rejected') {
+        telemetry.record('joinDuration', seconds, { 'kritzel.outcome': signal.outcome });
+      } else if (signal.kind === 'drawRelayed') {
+        telemetry.record('drawingRelayDuration', seconds);
+      }
+    }
+  };
+
+  const onMessage = (data: WebSocket.RawData, isBinary: boolean) => {
+    if (relayed || closed) return;
     const startedAt = telemetry.now();
     const raw = Array.isArray(data) ? Buffer.concat(data) : Buffer.from(data as ArrayBuffer);
+    const rawText = !isBinary && raw.byteLength <= MAX_FRAME_BYTES ? raw.toString('utf8') : '';
     let message: ClientMessage | undefined;
-    if (!isBinary && raw.byteLength <= MAX_FRAME_BYTES) {
+    if (rawText.length > 0) {
       try {
-        message = clientMessageSchema.parse(JSON.parse(raw.toString('utf8')));
+        message = clientMessageSchema.parse(JSON.parse(rawText));
       } catch {
         message = undefined;
       }
     }
+
+    if (registry.isDistributed) {
+      asyncQueue = asyncQueue.then(async () => {
+        if (relayed || closed) return;
+        const type = message?.type ?? 'invalid';
+        const traced =
+          telemetry.enabled && (type !== 'draw.op' || drawOps++ % DRAW_SPAN_SAMPLE_EVERY === 0);
+        const labels = { 'kritzel.ws.message.type': type } as const;
+        const handled = traced
+          ? await telemetry.span(
+              spanNameForWs(type),
+              {
+                kind: SpanKind.SERVER,
+                labels: { ...labels, 'network.protocol.name': 'websocket' },
+                parent:
+                  options.acceptTraceparent && message?.type === 'join'
+                    ? remoteParent(message.traceparent)
+                    : undefined,
+              },
+              async (span) => {
+                const result = await handleAsync(message, rawText, startedAt);
+                span.setAttribute('kritzel.outcome', result.code ? 'rejected' : 'accepted');
+                if (result.code)
+                  span.setAttribute('kritzel.reason', bounded('kritzel.reason', result.code));
+                return result;
+              },
+            )
+          : await handleAsync(message, rawText, startedAt);
+        recordHandled(message, handled, startedAt);
+      });
+      return;
+    }
+
     if (!telemetry.enabled) {
-      handle(message, startedAt);
+      handleSync(message, startedAt);
       return;
     }
 
@@ -294,7 +464,7 @@ export function handleConnection(
                 : undefined,
           },
           (span) => {
-            const result = handle(message, startedAt);
+            const result = handleSync(message, startedAt);
             span.setAttribute('kritzel.outcome', result.code ? 'rejected' : 'accepted');
             if (result.code)
               span.setAttribute('kritzel.reason', bounded('kritzel.reason', result.code));
@@ -314,26 +484,12 @@ export function handleConnection(
             return result;
           },
         )
-      : handle(message, startedAt);
+      : handleSync(message, startedAt);
 
-    const seconds = (telemetry.now() - startedAt) / 1000;
-    telemetry.count('wsMessages', {
-      ...labels,
-      'kritzel.outcome': handled.code ? 'rejected' : 'accepted',
-    });
-    if (handled.code) {
-      telemetry.count('messagesRejected', { ...labels, 'kritzel.reason': handled.code });
-    }
-    telemetry.record('wsMessageDuration', seconds, labels);
-    for (const signal of handled.signals) {
-      if (signal.kind === 'join' && signal.outcome !== 'rejected') {
-        telemetry.record('joinDuration', seconds, { 'kritzel.outcome': signal.outcome });
-      } else if (signal.kind === 'drawRelayed') {
-        telemetry.record('drawingRelayDuration', seconds);
-      }
-    }
-  });
+    recordHandled(message, handled, startedAt);
+  };
 
+  socket.on('message', onMessage);
   socket.on('close', cleanup);
   socket.on('error', () => {
     cleanup();

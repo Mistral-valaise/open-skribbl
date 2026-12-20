@@ -105,9 +105,11 @@ export class RoomObserver {
     };
 
     if (event.type === 'join') {
-      const resumedSeat = event.sessionToken
-        ? prev.seats.find((seat) => seat.token === event.sessionToken)
-        : undefined;
+      const resumedSeat = event.resumedSeatId
+        ? prev.seats.find((seat) => seat.id === event.resumedSeatId)
+        : event.sessionToken
+          ? prev.seats.find((seat) => seat.token === event.sessionToken)
+          : undefined;
       const joined = effects.some(
         (effect) =>
           effect.type === 'send' &&
@@ -155,7 +157,7 @@ export class RoomObserver {
         this.lostAt.set(seat.id, now);
         signals.push({ kind: 'disconnect', cause: 'connection_lost' });
       }
-    } else if (event.type !== 'timer') {
+    } else if (event.type !== 'timer' && event.type !== 'recover') {
       const sender = prev.seats.find((seat) => seat.id === event.participantId);
       const code = errorTo(sender?.connId);
       if (code) signals.push({ kind: 'rejected', code });
@@ -181,7 +183,7 @@ export class RoomObserver {
       ) {
         signals.push({ kind: 'drawRelayed', room: snapshotOf(next) });
       }
-    } else if (event.key.startsWith('grace:')) {
+    } else if (event.type === 'timer' && event.key.startsWith('grace:')) {
       const seatId = event.key.slice('grace:'.length);
       const expired =
         prev.seats.some((seat) => seat.id === seatId) &&

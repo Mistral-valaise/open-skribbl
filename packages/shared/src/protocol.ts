@@ -131,6 +131,7 @@ export type ErrorCode =
   | 'wrong_password'
   | 'server_full'
   | 'server_draining'
+  | 'store_unavailable'
   | 'kicked'
   | 'replaced'
   | 'invalid_nickname'
@@ -157,7 +158,9 @@ export type SystemMessageKey =
   | 'game_paused'
   | 'game_resumed'
   | 'returned_to_lobby'
-  | 'teams_shuffled';
+  | 'teams_shuffled'
+  | 'turn_restarted'
+  | 'recovery_no_words';
 
 export type ChatChannel = 'all' | 'guessed';
 export type ReactionEmoji = (typeof REACTION_EMOJI)[number];

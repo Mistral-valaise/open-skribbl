@@ -1,6 +1,7 @@
 import { createApp } from './app.js';
 import { ConfigError, loadConfig, type Config } from './config.js';
 import { createLogger } from './log.js';
+import { createValkeyStore, type DistributedStore } from './rooms/store.js';
 import type { StartedTelemetry } from './telemetry/sdk.js';
 import { noopTelemetry } from './telemetry/telemetry.js';
 
@@ -30,6 +31,14 @@ if (config.telemetry) {
 }
 const telemetry = started?.telemetry ?? noopTelemetry;
 
+let store: DistributedStore | undefined;
+if (config.distributed) {
+  store = await createValkeyStore(config.distributed.storeUrl, {
+    ownerId: config.distributed.replicaId,
+    leaseTtlMs: config.distributed.leaseTtlMs,
+  });
+}
+
 const log = createLogger(config.logLevel, telemetry);
 const { server, adminServer } = await createApp({
   maxRooms: config.maxRooms,
@@ -44,13 +53,26 @@ const { server, adminServer } = await createApp({
   log,
   telemetry,
   rum: config.rum,
+  store,
+  peerRelay:
+    config.distributed && config.distributed.peers.size > 0
+      ? {
+          replicaId: config.distributed.replicaId,
+          peers: config.distributed.peers,
+          sharedSecret: config.distributed.peerSharedSecret,
+        }
+      : undefined,
 });
 await server.listen({ port: config.port, host: config.host });
 if (config.adminPort > 0) {
   await adminServer.listen({ port: config.adminPort, host: config.host });
 }
-const { telemetry: settings, ...listening } = config;
-log('info', 'listening', { ...listening, telemetry: settings !== null });
+const { telemetry: settings, distributed: distConfig, ...listening } = config;
+log('info', 'listening', {
+  ...listening,
+  telemetry: settings !== null,
+  distributed: distConfig !== null,
+});
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
@@ -58,6 +80,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     void Promise.all([
       server.close(),
       config.adminPort > 0 ? adminServer.close() : Promise.resolve(),
+      store?.close() ?? Promise.resolve(),
     ])
       .then(() => started?.shutdown())
       .then(() => process.exit(0));

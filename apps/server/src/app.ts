@@ -19,7 +19,9 @@ import { systemClock, type Clock } from './clock.js';
 import type { ProxyTrust } from './config.js';
 import { handleConnection } from './gateway.js';
 import { BoundedBucketMap } from './rateLimit.js';
+import { RELAY_HOP_HEADER, verifyPeerRelayHeaders, type PeerRelayConfig } from './relay.js';
 import { RoomRegistry, ServerDrainingError, ServerFullError } from './rooms/registry.js';
+import { StoreUnavailableError, type DistributedStore } from './rooms/store.js';
 import { SPANS } from './telemetry/contract.js';
 import { instrumentHttp } from './telemetry/http.js';
 import { registerRum } from './telemetry/rum.js';
@@ -59,6 +61,10 @@ export interface AppOptions {
   words?: (language: Language, difficulty: Difficulty) => readonly string[];
   /** Directory of the built web app; served when it exists. */
   webDir?: string;
+  /** Optional distributed lease/checkpoint store (spec 018). Unset keeps single-container default. */
+  store?: DistributedStore;
+  /** Optional 1-hop authenticated internal peer relay config (spec 018). */
+  peerRelay?: PeerRelayConfig;
 }
 
 export interface App {
@@ -152,6 +158,7 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
       randomInt: options.random ? (max) => Math.floor(options.random!() * max) : undefined,
       words: options.words ?? ((language, difficulty) => wordLists!.get(language, difficulty)),
       telemetry,
+      store: options.store,
     },
     options.maxRooms ?? 500,
   );
@@ -182,6 +189,14 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
 
   server.get('/healthz', async () => ({ status: 'ok' }));
 
+  server.get('/readyz', async (_request, reply) => {
+    if (!options.store) return { status: 'ok', mode: 'single' };
+    const reachable = await options.store.ping();
+    if (!reachable)
+      return reply.code(503).send({ status: 'store_unavailable', mode: 'distributed' });
+    return { status: 'ok', mode: 'distributed' };
+  });
+
   const creationBuckets = new BoundedBucketMap({
     burst: HTTP_RATE_LIMITS.roomCreatePerMinute,
     perSecond: HTTP_RATE_LIMITS.roomCreatePerMinute / 60,
@@ -202,9 +217,11 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
   });
 
   server.post('/api/rooms', async (request, reply) =>
-    http.within(request, () =>
-      telemetry.span(SPANS.roomCreate, {}, (span) => {
-        const refused = (reason: 'rate_limited' | 'server_full' | 'server_draining') => {
+    http.within(request, async () =>
+      telemetry.span(SPANS.roomCreate, {}, async (span) => {
+        const refused = (
+          reason: 'rate_limited' | 'server_full' | 'server_draining' | 'store_unavailable',
+        ) => {
           span.setAttribute('kritzel.outcome', 'rejected');
           span.setAttribute('kritzel.reason', reason);
           telemetry.count('roomsCreated', {
@@ -223,7 +240,9 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
         const language = LANGUAGES.find((candidate) => candidate === body.language) ?? 'en';
         span.setAttribute('kritzel.language', language);
         try {
-          const room = registry.create(language);
+          const room = registry.isDistributed
+            ? await registry.createAsync(language)
+            : registry.create(language);
           span.setAttribute('kritzel.outcome', 'created');
           span.setAttribute('kritzel.rooms.active', registry.size);
           telemetry.count('roomsCreated', {
@@ -241,6 +260,11 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
               .code(503)
               .send({ error: 'server_draining' });
           }
+          if (error instanceof StoreUnavailableError) {
+            refused('store_unavailable');
+            log('warn', 'room refused', { reason: 'store_unavailable', rooms: registry.size });
+            return reply.code(503).send({ error: 'store_unavailable' });
+          }
           if (error instanceof ServerFullError) {
             refused('server_full');
             log('warn', 'room refused', { reason: 'server_full', rooms: registry.size });
@@ -257,15 +281,16 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
       telemetry.count('rateLimitHits', { 'kritzel.scope': 'room_lookup' });
       return reply.code(429).send({ error: 'rate_limited' });
     }
-    const room = registry.get(request.params.code);
-    if (!room) return reply.code(404).send({ error: 'room_not_found' });
-    return {
-      exists: true,
-      code: room.code,
-      phase: room.state.phase,
-      locked: room.state.locked,
-      hasPassword: room.state.hasPassword,
-    };
+    try {
+      const info = await registry.lookupInfo(request.params.code);
+      if (!info) return reply.code(404).send({ error: 'room_not_found' });
+      return info;
+    } catch (error) {
+      if (error instanceof StoreUnavailableError) {
+        return reply.code(503).send({ error: 'store_unavailable' });
+      }
+      throw error;
+    }
   });
 
   const rum = (options.rum ?? false) && telemetry.enabled;
@@ -274,25 +299,44 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
   let activeWsTotal = 0;
   const activeWsByIp = new Map<string, number>();
   const wsReleases = new WeakMap<object, () => void>();
+  const wsRelayHops = new WeakMap<object, number>();
 
   server.get(
     '/ws',
     {
       websocket: true,
       preValidation: async (request, reply) => {
-        const originHeader =
-          typeof request.headers.origin === 'string' ? request.headers.origin : undefined;
-        if (
-          !isOriginAllowed({
-            originHeader,
-            requestHost: request.host,
-            requestProtocol: request.protocol,
-            allowedOrigins: allowedOriginSet,
-            allowAbsentOrigin,
-          })
-        ) {
-          log('warn', 'websocket origin rejected', { reason: 'forbidden_origin' });
-          return reply.code(403).send({ error: 'forbidden_origin' });
+        const hasRelayHeader = request.headers[RELAY_HOP_HEADER] !== undefined;
+        if (hasRelayHeader) {
+          if (!options.peerRelay) {
+            log('warn', 'peer relay rejected', { reason: 'relay_disabled' });
+            return reply.code(403).send({ error: 'forbidden_origin' });
+          }
+          const verified = verifyPeerRelayHeaders({
+            headers: request.headers,
+            config: options.peerRelay,
+            nowMs: clock.now(),
+          });
+          if (!verified.ok) {
+            log('warn', 'peer relay rejected', { reason: verified.reason });
+            return reply.code(403).send({ error: 'forbidden_origin' });
+          }
+          wsRelayHops.set(request.raw, verified.hop);
+        } else {
+          const originHeader =
+            typeof request.headers.origin === 'string' ? request.headers.origin : undefined;
+          if (
+            !isOriginAllowed({
+              originHeader,
+              requestHost: request.host,
+              requestProtocol: request.protocol,
+              allowedOrigins: allowedOriginSet,
+              allowAbsentOrigin,
+            })
+          ) {
+            log('warn', 'websocket origin rejected', { reason: 'forbidden_origin' });
+            return reply.code(403).send({ error: 'forbidden_origin' });
+          }
         }
 
         if (activeWsTotal >= maxWsConnections) {
@@ -333,6 +377,8 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
         maxBufferedBytes,
         clientIp: request.ip,
         authBuckets,
+        peerRelay: options.peerRelay,
+        relayHop: wsRelayHops.get(request.raw) ?? 0,
       });
     },
   );

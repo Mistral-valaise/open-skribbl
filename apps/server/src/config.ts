@@ -1,5 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
-import { WS_LIMITS } from '@kritzel/shared';
+import { DISTRIBUTED, WS_LIMITS } from '@kritzel/shared';
+
+/** Optional distributed 2-replica configuration (spec 018). Null when unset (default). */
+export interface DistributedConfig {
+  storeUrl: string;
+  replicaId: string;
+  peers: ReadonlyMap<string, string>;
+  peerSharedSecret: string;
+  leaseTtlMs: number;
+}
 
 /** Environment configuration (specs 012, 014 and 015). Every variable is optional. */
 export interface Config {
@@ -23,6 +33,8 @@ export interface Config {
   telemetry: TelemetrySettings | null;
   /** Browser measurements are offered; only ever true when telemetry is on. */
   rum: boolean;
+  /** Optional distributed 2-replica mode (spec 018); null keeps zero-config in-memory default. */
+  distributed: DistributedConfig | null;
 }
 
 /** What Fastify's `trustProxy` accepts, narrowed to what `TRUST_PROXY` can express (spec 012). */
@@ -189,8 +201,63 @@ function allowedOrigins(env: NodeJS.ProcessEnv): string[] {
   return normalized;
 }
 
+function loadDistributed(env: NodeJS.ProcessEnv): DistributedConfig | null {
+  const storeUrl = (env.DISTRIBUTED_STORE_URL ?? '').trim();
+  if (storeUrl === '') return null;
+  let parsedStore: URL;
+  try {
+    parsedStore = new URL(storeUrl);
+  } catch {
+    throw new ConfigError(`DISTRIBUTED_STORE_URL must be a valid redis(s):// URL`);
+  }
+  if (parsedStore.protocol !== 'redis:' && parsedStore.protocol !== 'rediss:') {
+    throw new ConfigError(`DISTRIBUTED_STORE_URL must use redis:// or rediss://`);
+  }
+
+  const replicaId = (env.REPLICA_ID ?? env.HOSTNAME ?? '').trim() || randomUUID();
+  const peers = new Map<string, string>();
+  const rawPeers = (env.PEER_ENDPOINTS ?? '').trim();
+  if (rawPeers !== '') {
+    for (const entry of rawPeers
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)) {
+      const eq = entry.indexOf('=');
+      if (eq <= 0 || eq === entry.length - 1) {
+        throw new ConfigError(`PEER_ENDPOINTS entries must be <replicaId>=<ws(s)://host:port>`);
+      }
+      const id = entry.slice(0, eq).trim();
+      const target = entry.slice(eq + 1).trim();
+      let parsed: URL;
+      try {
+        parsed = new URL(target);
+      } catch {
+        throw new ConfigError(`PEER_ENDPOINTS target for "${id}" must be a valid ws(s):// URL`);
+      }
+      if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') {
+        throw new ConfigError(`PEER_ENDPOINTS target for "${id}" must use ws:// or wss://`);
+      }
+      peers.set(id, parsed.origin);
+    }
+  }
+  const peerSharedSecret = (env.PEER_SHARED_SECRET ?? '').trim();
+  if (peers.size > 0 && peerSharedSecret.length < 16) {
+    throw new ConfigError(
+      'PEER_SHARED_SECRET (min 16 characters) is required when PEER_ENDPOINTS is configured',
+    );
+  }
+  return {
+    storeUrl,
+    replicaId,
+    peers,
+    peerSharedSecret,
+    leaseTtlMs: integer(env, 'LEASE_TTL_MS', DISTRIBUTED.leaseTtlMs, 500, 60_000),
+  };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const telemetry = loadTelemetry(env);
+  const distributed = loadDistributed(env);
   const origins = allowedOrigins(env);
   const defaultAbsent = origins.length === 0 ? 'true' : 'false';
   return {
@@ -234,5 +301,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     logLevel: oneOf(env, 'LOG_LEVEL', 'info', ['debug', 'info', 'warn', 'error']),
     telemetry,
     rum: oneOf(env, 'RUM_ENABLED', 'false', ['true', 'false']) === 'true' && telemetry !== null,
+    distributed,
   };
 }

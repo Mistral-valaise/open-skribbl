@@ -289,6 +289,8 @@ export const es: Messages = {
   'error.server_full': 'El servidor está lleno ahora mismo. Inténtalo más tarde.',
   'error.server_draining':
     'Hay una actualización breve en curso. Pronto podrás crear nuevas salas.',
+  'error.store_unavailable':
+    'El servicio de salas no está disponible ahora mismo. Inténtalo en un momento.',
   'error.kicked': 'Te han expulsado de esta sala.',
   'error.replaced': 'Has abierto esta sala en otro sitio.',
   'error.invalid_nickname': 'Ese apodo no sirve.',
@@ -386,6 +388,10 @@ export const es: Messages = {
   'results.closeLightbox': 'Cerrar vista previa',
 
   'system.teams_shuffled': 'El anfitrión mezcló los equipos',
+  'system.turn_restarted':
+    'La sala se recuperó en otro servidor. Este turno vuelve a empezar con una palabra nueva y tus puntos anteriores siguen guardados.',
+  'system.recovery_no_words':
+    'La sala se recuperó, pero no quedaba ninguna palabra nueva. La partida está en pausa para que el anfitrión continúe o reinicie.',
 
   'mode.label': 'Modo de juego',
   'mode.classic': 'Clásico',

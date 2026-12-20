@@ -289,6 +289,8 @@ export const en = {
   'error.room_full': 'This room is full.',
   'error.server_full': 'The server is full right now. Try again later.',
   'error.server_draining': 'A short update is in progress. New rooms will open again soon.',
+  'error.store_unavailable':
+    'The room service is temporarily unavailable. Please try again in a moment.',
   'error.kicked': 'You were removed from this room.',
   'error.replaced': 'You opened this room somewhere else.',
   'error.invalid_nickname': 'That nickname does not work.',
@@ -386,6 +388,10 @@ export const en = {
   'results.closeLightbox': 'Close drawing preview',
 
   'system.teams_shuffled': 'The host shuffled the teams',
+  'system.turn_restarted':
+    'The room recovered on another server. This turn restarted with a fresh word and your previous scores intact.',
+  'system.recovery_no_words':
+    'The room recovered, but no fresh word was left for this turn. The game is paused so the host can continue or restart.',
 
   'mode.label': 'Game mode',
   'mode.classic': 'Classic',

@@ -19,6 +19,7 @@ describe('configuration (spec 012)', () => {
       logLevel: 'info',
       telemetry: null,
       rum: false,
+      distributed: null,
     });
   });
 

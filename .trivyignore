@@ -1,4 +1,4 @@
-# Exceptions to the image scan (spec 017). There are none.
+# Exceptions to the image scan (spec 017).
 #
 # An exception is a vulnerability the scan reports and that cannot be fixed
 # yet. Each entry is one line, the identifier and the day it expires, with the
@@ -9,3 +9,6 @@
 #
 # Trivy stops honouring an entry on its expiry date, so the scan fails again
 # until someone looks. Give an entry three months at most.
+
+# BusyBox wget FTP resume overflow is unreachable in Kritzel (wget only checks local HTTP /healthz) and Alpine v3.25 aarch64 still serves 1.38.0-r9 while x86_64 has 1.38.0-r13; remove once aarch64 publishes >=1.38.0-r12.
+CVE-2026-124747 exp:2027-01-08

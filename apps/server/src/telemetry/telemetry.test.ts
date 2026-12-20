@@ -378,11 +378,57 @@ describe('spans (spec 015)', () => {
     expect(named('game.end')).toHaveLength(1);
     expect(named('game.end')[0]!.parentSpanContext).toBeUndefined();
 
-    const allowed = /^(kritzel\.|http\.|error\.type$)/;
+    const allowed = /^(kritzel\.|http\.|url\.scheme$|network\.protocol\.name$|error\.type$)/;
     for (const span of spans) {
       for (const key of Object.keys(span.attributes)) expect(key).toMatch(allowed);
       expect(span.status.code).not.toBe(SpanStatusCode.ERROR);
     }
+
+    // Rich domain attributes are present on gameplay spans without exposing player PII.
+    const createSpan = named('room.create')[0]!;
+    expect(createSpan.attributes['kritzel.language']).toBe('en');
+    expect(createSpan.attributes['kritzel.rooms.active']).toBe(1);
+    const startSpan = named('game.start')[0]!;
+    expect(startSpan.attributes['kritzel.game.mode']).toBe('classic');
+    expect(startSpan.attributes['kritzel.players.count']).toBe(2);
+    expect(startSpan.attributes['kritzel.rounds.total']).toBeGreaterThanOrEqual(1);
+    const httpCreate = named('POST /api/rooms')[0]!;
+    expect(httpCreate.attributes['url.scheme']).toBe('http');
+    expect(httpCreate.attributes['network.protocol.name']).toBe('http');
+  });
+
+  it('suppresses /healthz trace spans while preserving HTTP metrics and links incoming traceparent', async () => {
+    await start();
+    await fetch(`${server.url}/healthz`);
+    const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+    const parentSpanId = '00f067aa0ba902b7';
+    const response = await fetch(`${server.url}/api/rooms`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        traceparent: `00-${traceId}-${parentSpanId}-01`,
+      },
+      body: JSON.stringify({ language: 'de' }),
+    });
+    expect(response.status).toBe(201);
+
+    const spans = probe.spans();
+    expect(spans.filter((span) => span.name === 'GET /healthz')).toHaveLength(0);
+    const httpCreate = spans.find((span) => span.name === 'POST /api/rooms')!;
+    expect(httpCreate.spanContext().traceId).toBe(traceId);
+    expect(httpCreate.parentSpanContext?.spanId).toBe(parentSpanId);
+    const roomCreate = spans.find((span) => span.name === 'room.create')!;
+    expect(roomCreate.spanContext().traceId).toBe(traceId);
+    expect(roomCreate.attributes['kritzel.language']).toBe('de');
+
+    const points = await probe.metrics();
+    expect(
+      total(points, 'http.server.request.duration', {
+        'http.request.method': 'GET',
+        'http.route': '/healthz',
+        'http.response.status_code': 200,
+      }),
+    ).toBe(1);
   });
 
   it('AC-015-17: one drawing operation in 64 produces a span', async () => {

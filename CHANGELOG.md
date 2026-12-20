@@ -13,6 +13,21 @@ Notable changes to Kritzel, newest first. The format follows [Keep a Changelog](
 
 - Browser regression coverage for room passwords, locks and reconnects through pause/resume.
 
+## [1.4.0] - 2026-12-20
+
+### Added
+
+- **distributed**: optional 2-replica Valkey room failover and peer relay (AC-018-01..12) ([#48](https://github.com/Mistral-valaise/open-skribbl/pull/48))
+
+### Changed
+
+- Bump the minor-and-patch group with 6 updates ([#35](https://github.com/Mistral-valaise/open-skribbl/pull/35))
+- Bump the actions group with 3 updates ([#34](https://github.com/Mistral-valaise/open-skribbl/pull/34))
+
+### Operations
+
+- **release**: reuse the verified main image for early tags (AC-017-11 / AC-018-12) ([#47](https://github.com/Mistral-valaise/open-skribbl/pull/47))
+
 ## [1.3.0] - 2026-12-18
 
 ### Added
@@ -91,6 +106,7 @@ The first release: the complete game, a way to host it in one command, and a rel
 
 - Created by [Mistral N](https://mistraln.de/). The interface names its author in the footer of the home, join and solo screens.
 
+[1.4.0]: https://github.com/Mistral-valaise/open-skribbl/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/Mistral-valaise/open-skribbl/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/Mistral-valaise/open-skribbl/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/Mistral-valaise/open-skribbl/compare/v1.1.0...v1.1.1

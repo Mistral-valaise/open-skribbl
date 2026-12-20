@@ -1,5 +1,44 @@
-import type { Effect, ErrorCode, Role, RoomEvent, RoomState, TurnEndReason } from '@kritzel/shared';
+import type {
+  Effect,
+  ErrorCode,
+  GameMode,
+  Language,
+  Phase,
+  Role,
+  RoomEvent,
+  RoomState,
+  TurnEndReason,
+} from '@kritzel/shared';
 import { EXCLUDED_JOIN_REASONS } from './contract.js';
+
+/** Bounded, PII-free room snapshot attached to trace spans. */
+export interface RoomSnapshot {
+  phase: Phase;
+  language: Language;
+  mode: GameMode;
+  players: number;
+  spectators: number;
+  roundsTotal: number;
+  roundCurrent?: number;
+}
+
+function snapshotOf(state: RoomState): RoomSnapshot {
+  let players = 0;
+  let spectators = 0;
+  for (const seat of state.seats) {
+    if (seat.role === 'spectator') spectators += 1;
+    else players += 1;
+  }
+  return {
+    phase: state.phase,
+    language: state.settings.language,
+    mode: state.settings.mode,
+    players,
+    spectators,
+    roundsTotal: state.settings.rounds,
+    ...(state.game ? { roundCurrent: state.game.round } : {}),
+  };
+}
 
 /**
  * What happened in a room during one `reduce` call, in telemetry terms.
@@ -14,22 +53,24 @@ export type Signal =
       validity: 'valid' | 'excluded';
       /** How long a resumed seat was without a connection; absent when it never lost it. */
       awayMs?: number;
+      room?: RoomSnapshot;
     }
   | {
       kind: 'disconnect';
       cause: 'connection_lost' | 'left' | 'kicked' | 'replaced' | 'seat_expired';
     }
-  | { kind: 'gameStarted' }
-  | { kind: 'gameCompleted'; durationMs: number }
+  | { kind: 'gameStarted'; room?: RoomSnapshot }
+  | { kind: 'gameCompleted'; durationMs: number; room?: RoomSnapshot }
   | {
       kind: 'gameAborted';
       reason: 'not_enough_players' | 'room_disposed' | 'shutdown';
       durationMs: number;
+      room?: RoomSnapshot;
     }
   | { kind: 'turnEnded'; reason: TurnEndReason }
-  | { kind: 'guess'; outcome: 'correct' | 'close' | 'wrong' }
+  | { kind: 'guess'; outcome: 'correct' | 'close' | 'wrong'; room?: RoomSnapshot }
   | { kind: 'rejected'; code: ErrorCode }
-  | { kind: 'drawRelayed' };
+  | { kind: 'drawRelayed'; room?: RoomSnapshot };
 
 /**
  * Derives signals from a state transition (spec 015, "Counted once"). The
@@ -86,6 +127,7 @@ export class RoomObserver {
           role: resumedSeat.role,
           validity: 'valid',
           ...(lost === undefined ? {} : { awayMs: Math.max(0, now - lost) }),
+          room: snapshotOf(next),
         });
       } else if (joined) {
         signals.push({
@@ -94,6 +136,7 @@ export class RoomObserver {
           reason: 'none',
           role: event.role,
           validity: 'valid',
+          room: snapshotOf(next),
         });
       } else {
         const reason = errorTo(event.connId) ?? 'bad_request';
@@ -103,6 +146,7 @@ export class RoomObserver {
           reason,
           role: event.role,
           validity: EXCLUDED_JOIN_REASONS.includes(reason) ? 'excluded' : 'valid',
+          room: snapshotOf(next),
         });
       }
     } else if (event.type === 'disconnect') {
@@ -128,14 +172,14 @@ export class RoomObserver {
       }
       if (event.type === 'chat' && !code && sender) {
         const guess = guessOutcome(prev, next, sender.id, sender.connId, effects);
-        if (guess) signals.push({ kind: 'guess', outcome: guess });
+        if (guess) signals.push({ kind: 'guess', outcome: guess, room: snapshotOf(next) });
       }
       if (
         event.type === 'drawOp' &&
         !code &&
         effects.some((effect) => effect.type === 'send' && effect.message.type === 'draw.op')
       ) {
-        signals.push({ kind: 'drawRelayed' });
+        signals.push({ kind: 'drawRelayed', room: snapshotOf(next) });
       }
     } else if (event.key.startsWith('grace:')) {
       const seatId = event.key.slice('grace:'.length);
@@ -151,7 +195,7 @@ export class RoomObserver {
 
     if (prev.game === null && next.game !== null) {
       this.gameStartedAt = now;
-      signals.push({ kind: 'gameStarted' });
+      signals.push({ kind: 'gameStarted', room: snapshotOf(next) });
     }
     if (prev.game !== null && next.game === null) {
       this.gameStartedAt = null;
@@ -164,10 +208,11 @@ export class RoomObserver {
       const playedEveryRound =
         !game.endAfterTurn && game.round >= settings.rounds && game.orderIndex >= game.order.length;
       const durationMs = this.takeGameDuration(now);
+      const room = snapshotOf(next);
       signals.push(
         playedEveryRound
-          ? { kind: 'gameCompleted', durationMs }
-          : { kind: 'gameAborted', reason: 'not_enough_players', durationMs },
+          ? { kind: 'gameCompleted', durationMs, room }
+          : { kind: 'gameAborted', reason: 'not_enough_players', durationMs, room },
       );
     }
     if (effects.some((effect) => effect.type === 'dispose')) {
@@ -179,7 +224,14 @@ export class RoomObserver {
   /** The room stops without a reducer call (shutdown), or is disposed mid-game. */
   closed(state: RoomState, reason: 'room_disposed' | 'shutdown', now: number): Signal[] {
     if (state.game === null || state.phase === 'gameEnd' || this.gameStartedAt === null) return [];
-    return [{ kind: 'gameAborted', reason, durationMs: this.takeGameDuration(now) }];
+    return [
+      {
+        kind: 'gameAborted',
+        reason,
+        durationMs: this.takeGameDuration(now),
+        room: snapshotOf(state),
+      },
+    ];
   }
 
   private takeGameDuration(now: number): number {

@@ -86,7 +86,7 @@ describe('build once (spec 017)', () => {
 
   it('AC-017-01: main builds both platforms once, with SBOM and provenance, as sha-<commit> only', () => {
     expect(release.on.push).toEqual({ branches: ['main'], tags: ['v*'] });
-    expect(build.if).toBe("github.ref_type == 'branch'");
+    expect(build.if).toBe("github.ref_type == 'branch' || needs.plan.outputs.digest == ''");
     expect(
       uses(build).filter((action) => action.startsWith('docker/build-push-action@')),
     ).toHaveLength(1);
@@ -126,7 +126,7 @@ describe('build once (spec 017)', () => {
     expect(read('Dockerfile')).toContain('ARG KRITZEL_VERSION');
   });
 
-  it('AC-017-29: only the runtime stage is built for the target platform, and it runs nothing but a removal', () => {
+  it('AC-017-29: only the runtime stage is built for the target platform, and it runs no Node.js under emulation', () => {
     const stages = read('Dockerfile')
       .split(/^(?=FROM )/m)
       .filter((stage) => stage.startsWith('FROM '));
@@ -135,10 +135,10 @@ describe('build once (spec 017)', () => {
     // Install and compile once, natively: the output is the same for every platform.
     expect(build).toMatch(/^FROM --platform=\$BUILDPLATFORM \S+ AS build$/m);
     expect(build).toContain('RUN pnpm build');
-    // The runtime stage follows the target platform and executes no Node.js under emulation.
+    // The runtime stage follows the target platform and executes only Alpine OS patching + cleanup (zero Node.js under emulation).
     expect(runtime).toMatch(/^FROM (?!--platform)\S+$/m);
     const commands = [...runtime.matchAll(/^RUN (\S+)/gm)].map((match) => match[1]);
-    expect(commands).toEqual(['rm']);
+    expect(commands).toEqual(['apk', 'rm']);
   });
 
   it('AC-017-26: the runtime stage removes the package managers of the base image', () => {
@@ -299,7 +299,21 @@ describe('promotion (spec 017)', () => {
     expect(main).toMatchObject({ tags: ['edge'], release: false });
     const tag = plan({ ...base, refType: 'tag', refName: 'v1.2.3' });
     expect(tag).toMatchObject({
+      tagName: 'v1.2.3',
       tags: ['1.2.3', '1.2', 'latest'],
+      release: true,
+      version: '1.2.3',
+    });
+    const autoMain = plan({
+      ...base,
+      refType: 'branch',
+      refName: 'main',
+      tagExists: false,
+      hasChangelog: true,
+    });
+    expect(autoMain).toMatchObject({
+      tagName: 'v1.2.3',
+      tags: ['edge', '1.2.3', '1.2', 'latest'],
       release: true,
       version: '1.2.3',
     });
@@ -362,22 +376,26 @@ describe('release tags (spec 017)', () => {
     );
   });
 
-  it('AC-017-11: a tag run needs its commit on main and its sha-<commit> image, and builds nothing', () => {
+  it('AC-017-11: a tag run needs its commit on main, reuses sha-<commit> when present, and falls back to building if absent', () => {
     const job = release.jobs.plan!;
-    const tagOnly = job.steps!.filter((step) => step.if === "steps.plan.outputs.release == 'true'");
+    const tagOnly = job.steps!.filter(
+      (step) => step.if === "github.ref_type == 'tag' && steps.plan.outputs.release == 'true'",
+    );
     const script = tagOnly.map((step) => step.run).join('\n');
     expect(script).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
     expect(script).toMatch(/::error::[^\n]*is not on main/);
     expect(script).toContain('docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA"');
-    expect(script).toMatch(/::error::No image [^\n]*sha-\$GITHUB_SHA/);
+    expect(script).toMatch(/::notice::No image [^\n]*sha-\$GITHUB_SHA/);
     expect(job.outputs!.digest).toBe('${{ steps.image.outputs.digest }}');
     expect(
       job.steps!.find((step) => step.uses?.startsWith('actions/checkout@'))!.with,
     ).toMatchObject({
       'fetch-depth': 0,
     });
-    // The only build is the one of main; a tag reaches the checks through the plan.
-    expect(release.jobs.build!.if).toBe("github.ref_type == 'branch'");
+    // Main always builds; a tag reuses an existing sha-<commit> digest and only builds if missing.
+    expect(release.jobs.build!.if).toBe(
+      "github.ref_type == 'branch' || needs.plan.outputs.digest == ''",
+    );
     const gate = release.jobs.test!.if!;
     expect(gate).toContain("needs.plan.result == 'success'");
     expect(gate).toContain("needs.build.result == 'success'");
@@ -487,7 +505,7 @@ describe('GitHub Release (spec 017)', () => {
     expect(script).toContain('kritzel-$VERSION-${platform//\\//-}.spdx.json');
     expect(script).toMatch(/helm package [^\n]*--app-version "\$VERSION"/);
     expect(script).toContain('if [ -d marketing/promo/dist ]');
-    expect(script).toMatch(/gh release create "\$GITHUB_REF_NAME"[^\n]*--verify-tag/);
+    expect(script).toMatch(/gh release create "\$TAG_NAME"[^\n]*--verify-tag/);
     expect(script).toContain('--title "Kritzel $VERSION"');
     // No other job, and no other workflow, creates a release.
     for (const file of workflowFiles) {

@@ -14,8 +14,7 @@ name: Release
 # `build` is skipped on a tag. A job after a skipped job is skipped too unless
 # its `if` says otherwise, so every later job names the results it requires.
 #
-# A tag pushed before the run of its commit on main has pushed the image fails
-# in `plan`; start it again once that run has finished.
+# Tags wait for the successful main release for exactly this SHA.
 #
 # Every job has a time limit, so a step that stalls fails the run instead of
 # holding it open for six hours. Start such a run again.
@@ -33,8 +32,9 @@ jobs:
   plan:
     name: Plan
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 18
     permissions:
+      actions: read
       contents: read
       packages: read
     outputs:
@@ -75,42 +75,13 @@ jobs:
         run: |
           set -euo pipefail
           echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          resolve_digest() {
-            docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}' 2>/dev/null || true
-          }
-          digest="$(resolve_digest)"
-          if [ -z "$digest" ]; then
-            # Wait if main's Release run for this commit is still in flight.
-            for _ in $(seq 1 24); do
-              in_flight="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=main&head_sha=$GITHUB_SHA&per_page=5" \
-                --jq '[.workflow_runs[] | select(.status == "queued" or .status == "in_progress")] | length' 2>/dev/null || echo 0)"
-              if [ "$in_flight" = "0" ]; then
-                break
-              fi
-              echo "Waiting 15s for in-flight main Release build of $GITHUB_SHA..."
-              sleep 15
-              digest="$(resolve_digest)"
-              if [ -n "$digest" ]; then
-                break
-              fi
-            done
-          fi
-          if [ -n "$digest" ]; then
-            if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
-              echo "::error::'$digest' is not an image digest (sha256:<64 hex digits>)."
-              exit 1
-            fi
-            echo "digest=$digest" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::No image $IMAGE:sha-$GITHUB_SHA yet; building it in this run."
-            echo "digest=" >> "$GITHUB_OUTPUT"
-          fi
+          node scripts/resolve-image.mjs
 
   # The only build. Its one tag is immutable and nobody pulls it by accident.
   build:
     name: Build sha-<commit>
     needs: plan
-    if: github.ref_type == 'branch' || needs.plan.outputs.digest == ''
+    if: github.ref_type == 'branch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -244,6 +215,7 @@ jobs:
           IMAGE: ${{ needs.plan.outputs.image }}
           DIGEST: ${{ needs.build.outputs.digest || needs.plan.outputs.digest }}
           TAGS: ${{ needs.plan.outputs.tags }}
+          VERSION: ${{ needs.plan.outputs.version }}
           RELEASE: ${{ needs.plan.outputs.release }}
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -254,6 +226,17 @@ jobs:
             if [ "$head" != "$GITHUB_SHA" ]; then
               echo "::notice::main is at $head by now. edge is left to the run of that commit; this image stays available as sha-$GITHUB_SHA."
               exit 0
+            fi
+          fi
+          if [[ "$RELEASE" == true ]]; then
+            if current="$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{.Manifest.Digest}}' 2>"$RUNNER_TEMP/inspect-version.log")"; then
+              if [[ "$current" != "$DIGEST" ]]; then
+                echo "::error::Version $VERSION already points to another digest"
+                exit 1
+              fi
+            elif ! grep -Eqi 'manifest unknown|not found|404 Not Found' "$RUNNER_TEMP/inspect-version.log"; then
+              cat "$RUNNER_TEMP/inspect-version.log" >&2
+              exit 1
             fi
           fi
           promote_tags=()

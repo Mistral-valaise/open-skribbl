@@ -86,7 +86,7 @@ describe('build once (spec 017)', () => {
 
   it('AC-017-01: main builds both platforms once, with SBOM and provenance, as sha-<commit> only', () => {
     expect(release.on.push).toEqual({ branches: ['main'], tags: ['v*'] });
-    expect(build.if).toBe("github.ref_type == 'branch' || needs.plan.outputs.digest == ''");
+    expect(build.if).toBe("github.ref_type == 'branch'");
     expect(
       uses(build).filter((action) => action.startsWith('docker/build-push-action@')),
     ).toHaveLength(1);
@@ -376,7 +376,7 @@ describe('release tags (spec 017)', () => {
     );
   });
 
-  it('AC-017-11: a tag run needs its commit on main, reuses sha-<commit> when present, and falls back to building if absent', () => {
+  it('AC-017-11: a tag run needs its commit on main, reuses sha-<commit> when present, and stops if absent', () => {
     const job = release.jobs.plan!;
     const tagOnly = job.steps!.filter(
       (step) => step.if === "github.ref_type == 'tag' && steps.plan.outputs.release == 'true'",
@@ -384,18 +384,16 @@ describe('release tags (spec 017)', () => {
     const script = tagOnly.map((step) => step.run).join('\n');
     expect(script).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
     expect(script).toMatch(/::error::[^\n]*is not on main/);
-    expect(script).toContain('docker buildx imagetools inspect "$IMAGE:sha-$GITHUB_SHA"');
-    expect(script).toMatch(/::notice::No image [^\n]*sha-\$GITHUB_SHA/);
+    expect(script).toContain('node scripts/resolve-image.mjs');
+    expect(script).not.toContain('building it in this run');
     expect(job.outputs!.digest).toBe('${{ steps.image.outputs.digest }}');
     expect(
       job.steps!.find((step) => step.uses?.startsWith('actions/checkout@'))!.with,
     ).toMatchObject({
       'fetch-depth': 0,
     });
-    // Main always builds; a tag reuses an existing sha-<commit> digest and only builds if missing.
-    expect(release.jobs.build!.if).toBe(
-      "github.ref_type == 'branch' || needs.plan.outputs.digest == ''",
-    );
+    // Main always builds; a tag reuses an existing sha-<commit> digest or stops.
+    expect(release.jobs.build!.if).toBe("github.ref_type == 'branch'");
     const gate = release.jobs.test!.if!;
     expect(gate).toContain("needs.plan.result == 'success'");
     expect(gate).toContain("needs.build.result == 'success'");
@@ -549,7 +547,7 @@ describe('permissions (spec 017)', () => {
       Object.entries(release.jobs).map(([name, job]) => [name, job.permissions]),
     );
     expect(granted).toEqual({
-      plan: { contents: 'read', packages: 'read' },
+      plan: { actions: 'read', contents: 'read', packages: 'read' },
       build: { contents: 'read', packages: 'write' },
       test: { contents: 'read', packages: 'read' },
       scan: { contents: 'read', packages: 'read' },
@@ -572,7 +570,7 @@ describe('time limits (spec 017)', () => {
       ]),
     );
     expect(limits).toEqual({
-      plan: 10,
+      plan: 18,
       build: 30,
       test: [20],
       scan: 10,

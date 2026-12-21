@@ -4,7 +4,7 @@
 # Runs on the machine's own platform, once for every target platform: what it
 # produces is JavaScript and static files, the same everywhere, and Node.js
 # under emulation is slow and can crash (spec 017).
-FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS build
+FROM --platform=$BUILDPLATFORM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS build
 WORKDIR /app
 RUN corepack enable
 
@@ -23,7 +23,7 @@ RUN pnpm build
 
 # ── runtime ──────────────────────────────────────────────────────────────
 # The server is one bundled file; the image carries no node_modules.
-FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
 ENV NODE_ENV=production \
     PORT=3000
 WORKDIR /app

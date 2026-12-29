@@ -475,14 +475,13 @@ export async function createValkeyStore(
   options: ValkeyStoreOptions,
 ): Promise<ValkeyRoomStore> {
   const { default: RedisClient } = await import('ioredis');
+  const leaseTtlMs = options.leaseTtlMs ?? DISTRIBUTED.leaseTtlMs;
+  const commandTimeout = Math.max(1, Math.min(1_000, Math.floor(leaseTtlMs / 4)));
   const redis = new RedisClient(url, {
     maxRetriesPerRequest: 1,
     connectTimeout: 3_000,
     // Leave time for lease renewal and fail closed when a connected store stalls.
-    commandTimeout: Math.max(
-      1,
-      Math.min(1_000, Math.floor((options.leaseTtlMs ?? DISTRIBUTED.leaseTtlMs) / 4)),
-    ),
+    commandTimeout,
     // A caller whose command failed must not unknowingly enqueue a later write.
     enableOfflineQueue: false,
     autoResendUnfulfilledCommands: false,

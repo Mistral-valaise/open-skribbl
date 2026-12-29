@@ -437,6 +437,13 @@ export function handleConnection(
           : await handleAsync(message, rawText, startedAt);
         recordHandled(message, handled, startedAt);
       });
+      // An unexpected failure must not poison this queue or run later frames.
+      asyncQueue = asyncQueue.catch(() => {
+        if (closed) return;
+        log('error', 'distributed gateway failure', { room: room?.code });
+        cleanup();
+        if (socket.readyState === socket.OPEN) socket.close(1011, 'internal error');
+      });
       return;
     }
 

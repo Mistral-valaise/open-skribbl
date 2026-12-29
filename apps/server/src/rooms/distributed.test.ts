@@ -1,5 +1,5 @@
-import { TIMING } from '@kritzel/shared';
-import { afterEach, describe, expect, it } from 'vitest';
+import { PROTOCOL_VERSION, TIMING } from '@kritzel/shared';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import WebSocket from 'ws';
 import { createApp, type App } from '../app.js';
 import { loadConfig } from '../config.js';
@@ -436,6 +436,37 @@ describe('distributed 2-replica failover (spec 018)', () => {
 
     const metricsA = await probeA.metrics();
     expect(total(metricsA, 'kritzel.distributed.store.outages')).toBeGreaterThanOrEqual(2);
+  });
+
+  it('AC-018-06, AC-018-09: closes only the failed gateway and skips queued frames', async () => {
+    const clock = new ManualClock(4_500_000);
+    const cluster = new MemoryStoreCluster(clock);
+    const { a } = await startReplicaPair({ clock, cluster });
+    const code = await a.createRoom();
+    const resolveForJoin = vi
+      .spyOn(a.app.registry, 'resolveForJoin')
+      .mockRejectedValueOnce(new Error('unexpected gateway failure'));
+
+    const client = await a.connect();
+    const join = {
+      type: 'join',
+      protocolVersion: PROTOCOL_VERSION,
+      roomCode: code,
+      nickname: 'Mara',
+      avatar: { body: 0, eyes: 0, mouth: 0, accessory: 0 },
+      role: 'player',
+      clientId: 'client-Mara',
+    } as const;
+    client.send(join);
+    client.send(join);
+    await client.until(() => client.closed, 'unexpected gateway failure closed the socket');
+    expect(client.closeCode).toBe(1011);
+    expect(resolveForJoin).toHaveBeenCalledTimes(1);
+
+    // Other connections still use the same registry normally.
+    const other = await a.connect();
+    await other.join(code, 'Noa');
+    expect(resolveForJoin).toHaveBeenCalledTimes(2);
   });
 
   it('AC-018-07: rejects unknown future schemaVersion N+1 without overwriting stored checkpoint', async () => {

@@ -15,6 +15,8 @@ Kritzel is a self-hosted, ad-free draw-and-guess party game: a pnpm TypeScript m
 | [`docs/PRD.md`](docs/PRD.md)                   | For goals, non-goals and the decision log.                                                        |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md)           | For the ticket-to-PR workflow, issue/PR templates, and commit/release conventions.                |
 
+For scheduled dependency review and maintenance permissions, see [MAINTENANCE.md](MAINTENANCE.md).
+
 ## The loop
 
 Every change that alters behaviour runs this loop, one acceptance criterion or a small group at a time:

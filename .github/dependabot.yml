@@ -19,9 +19,11 @@ updates:
       include: scope
     open-pull-requests-limit: 5
     groups:
-      # One pull request for the routine updates, separate ones for majors.
-      minor-and-patch:
-        update-types: [minor, patch]
+      # Keep reviewable patch and minor proposals separate; majors stay ungrouped.
+      npm-patch:
+        update-types: [patch]
+      npm-minor:
+        update-types: [minor]
     ignore:
       # Keep @types/node aligned with the Node major in .nvmrc and engines.
       - dependency-name: '@types/node'
@@ -43,8 +45,10 @@ updates:
       prefix: ci
       include: scope
     groups:
-      actions:
-        patterns: ['*']
+      actions-patch:
+        update-types: [patch]
+      actions-minor:
+        update-types: [minor]
 
   - package-ecosystem: docker
     directory: /

@@ -40,8 +40,10 @@ if (config.distributed) {
 }
 
 const log = createLogger(config.logLevel, telemetry);
+const { adminToken, telemetry: settings, distributed: distConfig, ...listening } = config;
 const { server, adminServer } = await createApp({
   maxRooms: config.maxRooms,
+  adminToken,
   trustProxy: config.trustProxy,
   allowedOrigins: config.allowedOrigins,
   allowAbsentOrigin: config.allowAbsentOrigin,
@@ -65,9 +67,8 @@ const { server, adminServer } = await createApp({
 });
 await server.listen({ port: config.port, host: config.host });
 if (config.adminPort > 0) {
-  await adminServer.listen({ port: config.adminPort, host: config.host });
+  await adminServer.listen({ port: config.adminPort, host: config.adminHost });
 }
-const { telemetry: settings, distributed: distConfig, ...listening } = config;
 log('info', 'listening', {
   ...listening,
   telemetry: settings !== null,

@@ -30,6 +30,11 @@ spec:
           securityContext:
             {{- include "kritzel.containerSecurityContext" . | nindent 12 }}
           env:
+            - name: ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "drainGate.existingSecret is required when drainGate is enabled" .Values.drainGate.existingSecret | quote }}
+                  key: admin-token
             - name: DRAIN_BASE_URL
               value: {{ printf "http://%s:%v" (include "kritzel.componentName" $game) .Values.drainGate.adminPort | quote }}
             - name: DRAIN_TIMEOUT_SEC
@@ -48,7 +53,7 @@ spec:
               async function req(method, path, body) {
                 const r = await fetch(base + path, {
                   method,
-                  headers: body ? { 'content-type': 'application/json' } : undefined,
+                  headers: { authorization: 'Bearer ' + process.env.ADMIN_TOKEN, ...(body ? { 'content-type': 'application/json' } : {}) },
                   body: body ? JSON.stringify(body) : undefined,
                   signal: AbortSignal.timeout(4000),
                 });

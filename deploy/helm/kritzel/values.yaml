@@ -73,6 +73,8 @@ service:
 drainGate:
   enabled: false
   adminPort: 9091
+  # Pre-existing Secret in the release namespace; key: admin-token.
+  existingSecret: ''
   timeoutSeconds: 1800
   pollIntervalSeconds: 5
 

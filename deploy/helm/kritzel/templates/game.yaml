@@ -1,3 +1,6 @@
+{{- if and .Values.drainGate.enabled (not .Values.networkPolicy.enabled) }}
+{{- fail "drainGate.enabled requires networkPolicy.enabled=true" }}
+{{- end }}
 {{- /* The game: single process by default (ADR 0001), or 2 replicas in explicit distributed mode (spec 018). */ -}}
 {{- if .Values.distributed.enabled }}
 {{- if ne (int .Values.replicaCount) 2 }}
@@ -93,6 +96,13 @@ spec:
             {{- if .Values.drainGate.enabled }}
             - name: ADMIN_PORT
               value: {{ .Values.drainGate.adminPort | quote }}
+            - name: ADMIN_HOST
+              value: '0.0.0.0'
+            - name: ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "drainGate.existingSecret is required when drainGate is enabled" .Values.drainGate.existingSecret | quote }}
+                  key: admin-token
             {{- end }}
             {{- if .Values.distributed.enabled }}
             - name: REPLICA_ID

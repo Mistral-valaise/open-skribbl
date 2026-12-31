@@ -28,6 +28,12 @@ docker run -d --name kritzel -p 3000:3000 ghcr.io/mistral-valaise/open-skribbl:l
 
 The container runs as a non-root user and writes nothing, so `--read-only` and `--cap-drop ALL` work.
 
+## Optional rollout controls
+
+Rollout control is disabled unless `ADMIN_PORT` is set. Its listener defaults to loopback (`ADMIN_HOST=127.0.0.1`). When enabled, set `ADMIN_TOKEN` from a secret manager to a random URL-safe token of at least 32 characters. Clients must use an `Authorization: Bearer` header; never publish the control port to the internet or log the token.
+
+For the Helm Argo CD drain gate, provision a Secret in the release namespace **before** enabling the gate or upgrading an existing deployment. It must contain the key `admin-token` with the same token format. Set `drainGate.existingSecret` to its name (not its contents) and retain `networkPolicy.enabled=true`. Both the game and PreSync Job reference the Secret. The hook sends authorization even to older images, which ignore the header; the upgraded game enforces it. The default chart keeps the gate disabled and requires no Secret. Keep the token unchanged across a drain-gated rollout; rotate in a separate coordinated maintenance window. No change is required for installations that never enable rollout control.
+
 ## Published images
 
 Images are published to `ghcr.io/mistral-valaise/open-skribbl` for `linux/amd64` and `linux/arm64`. An image is built once per commit of `main`; every other tag is a second name for one of those builds, given after it passed its checks ([spec 017](specs/017-release-and-supply-chain.md)).

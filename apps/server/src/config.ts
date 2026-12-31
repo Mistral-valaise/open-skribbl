@@ -15,6 +15,8 @@ export interface DistributedConfig {
 export interface Config {
   port: number;
   adminPort: number;
+  adminHost: string;
+  adminToken: string | null;
   host: string;
   maxRooms: number;
   /** `true` believes every forwarded address; a list only those sent by these proxies. */
@@ -260,9 +262,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const distributed = loadDistributed(env);
   const origins = allowedOrigins(env);
   const defaultAbsent = origins.length === 0 ? 'true' : 'false';
+  const adminPort = integer(env, 'ADMIN_PORT', 0, 0, 65535);
+  const adminHost = env.ADMIN_HOST || '127.0.0.1';
+  const adminToken = env.ADMIN_TOKEN || null;
+  if (!isIP(adminHost)) throw new ConfigError('ADMIN_HOST must be an IP address');
+  if (adminPort > 0 && !/^[A-Za-z0-9_-]{32,}$/.test(adminToken ?? '')) {
+    throw new ConfigError('ADMIN_TOKEN must be at least 32 URL-safe characters');
+  }
   return {
     port: integer(env, 'PORT', 3000, 0, 65535),
-    adminPort: integer(env, 'ADMIN_PORT', 0, 0, 65535),
+    adminPort,
+    adminHost,
+    adminToken,
     host: env.HOST || '0.0.0.0',
     maxRooms: integer(env, 'MAX_ROOMS', 500, 1, 100_000),
     trustProxy: proxyTrust(env),

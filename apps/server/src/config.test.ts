@@ -6,6 +6,8 @@ describe('configuration (spec 012)', () => {
     expect(loadConfig({})).toEqual({
       port: 3000,
       adminPort: 0,
+      adminHost: '127.0.0.1',
+      adminToken: null,
       host: '0.0.0.0',
       maxRooms: 500,
       trustProxy: false,
@@ -21,6 +23,21 @@ describe('configuration (spec 012)', () => {
       rum: false,
       distributed: null,
     });
+  });
+
+  it('AC-012-18: rollout control defaults to loopback and requires a valid token', () => {
+    const token = 'test-token-for-rollout-control-only';
+    expect(loadConfig({ ADMIN_PORT: '9091', ADMIN_TOKEN: token })).toMatchObject({
+      adminPort: 9091,
+      adminHost: '127.0.0.1',
+      adminToken: token,
+    });
+    expect(
+      loadConfig({ ADMIN_PORT: '9091', ADMIN_HOST: '0.0.0.0', ADMIN_TOKEN: token }).adminHost,
+    ).toBe('0.0.0.0');
+    expect(() => loadConfig({ ADMIN_PORT: '9091' })).toThrow(/ADMIN_TOKEN/);
+    expect(() => loadConfig({ ADMIN_PORT: '9091', ADMIN_TOKEN: 'short' })).toThrow(/ADMIN_TOKEN/);
+    expect(() => loadConfig({ ADMIN_HOST: 'invalid' })).toThrow(/ADMIN_HOST/);
   });
 
   it('AC-012-02: PORT sets the listening port', () => {

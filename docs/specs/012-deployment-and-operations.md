@@ -30,6 +30,8 @@ All configuration is by environment variable; every variable is optional.
 | `TRUST_PROXY` | `false`   | Whose forwarded client address to believe: `true` (anyone's), or a comma-separated list of proxy addresses and networks such as `10.128.0.0/14` |
 | `LOG_LEVEL`   | `info`    | `debug`, `info`, `warn`, `error`                                                                                                                |
 
+Rollout control is disabled by default (`ADMIN_PORT=0`). When enabled, `ADMIN_HOST` defaults to `127.0.0.1`; an explicit IP address may be supplied. `ADMIN_TOKEN` must be a high-entropy URL-safe token of at least 32 characters. Every request to the control server must carry this token in an `Authorization: Bearer` header. The token must never appear in application logs. The optional Helm drain gate uses a pre-existing Secret and a private NetworkPolicy.
+
 Telemetry adds its own variables, all optional and off by default; they are listed in [spec 015](015-observability.md).
 
 `TRUST_PROXY=true` believes whatever `X-Forwarded-For` says, including an address the client wrote itself, so one client can evade the per-address limits. A list names the proxies: the header is believed only on connections from them, and the address the proxy appended counts. A bare hop count is not accepted, because it cannot tell a proxy from a client that connects directly.
@@ -89,6 +91,8 @@ An invalid value stops the process at start-up with a message naming the variabl
 - **AC-012-15** The README's quick start, followed literally on a machine with only Docker installed, results in a playable game.
 - **AC-012-16** Locking rollout drain via the internal control server refuses new room creation (`POST /api/rooms`) with HTTP `503` (`{"error":"server_draining"}`) while preserving existing rooms, active drawing turns, spectators, 60-second seat reservations, and 5-minute empty-room retention; the lock auto-releases after at most 30 minutes or on explicit unlock.
 - **AC-012-17** Internal drain endpoints (`/internal/drain`, `/internal/drain/lock`, `/internal/drain/unlock`) are served only on `ADMIN_PORT` and return `404` on the public HTTP port.
+
+- **AC-012-18** Enabled rollout control requires a valid token, defaults to a loopback listener, and rejects missing or invalid authorization without changing drain state.
 
 ## Out of scope
 

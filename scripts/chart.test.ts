@@ -232,6 +232,41 @@ describe('chart profiles (spec 016)', () => {
 });
 
 describe('chart security (spec 016)', () => {
+  it('AC-012-18: the drain gate requires and references the same existing Secret', () => {
+    expect(JSON.stringify(app)).not.toContain('ADMIN_TOKEN');
+    const missing = helm('template', 'kritzel', CHART, '--set', 'drainGate.enabled=true');
+    expect(missing.status).not.toBe(0);
+    expect(missing.output).toContain('drainGate.existingSecret');
+    const args = [
+      '--set',
+      'drainGate.enabled=true',
+      '--set-string',
+      'drainGate.existingSecret=drain-credentials',
+    ];
+    const noPolicy = helm(
+      'template',
+      'kritzel',
+      CHART,
+      ...args,
+      '--set',
+      'networkPolicy.enabled=false',
+    );
+    expect(noPolicy.status).not.toBe(0);
+    expect(noPolicy.output).toContain('networkPolicy.enabled');
+    const manifests = render('kritzel', CHART, ...args);
+    const game = pod(named(manifests, 'Deployment', 'kritzel')).containers[0]!;
+    const jobs = of(manifests, 'Job');
+    expect(jobs).toHaveLength(1);
+    const hook = pod(jobs[0]!).containers[0]!;
+    for (const container of [game, hook]) {
+      expect(container.env?.find((entry) => entry.name === 'ADMIN_TOKEN')).toEqual({
+        name: 'ADMIN_TOKEN',
+        valueFrom: { secretKeyRef: { name: 'drain-credentials', key: 'admin-token' } },
+      });
+    }
+    expect(env(game).ADMIN_HOST).toBe('0.0.0.0');
+  });
+
   it('AC-016-05: every container runs under the restricted profile and no pod asks for more', () => {
     for (const [profile, manifests] of Object.entries({ app, demo, obsDemo })) {
       for (const workload of workloads(manifests)) {

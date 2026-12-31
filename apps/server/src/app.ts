@@ -36,6 +36,7 @@ export type Logger = (
 
 export interface AppOptions {
   maxRooms?: number;
+  adminToken?: string | null;
   trustProxy?: ProxyTrust;
   /** Explicit WebSocket Origin allowlist; empty means same-origin against the effective request host (spec 014). */
   allowedOrigins?: readonly string[];
@@ -415,6 +416,6 @@ export async function createApp(options: AppOptions = {}): Promise<App> {
     return reply.code(404).send({ error: 'not_found' });
   });
 
-  const adminServer = createAdminServer(registry);
+  const adminServer = createAdminServer(registry, options.adminToken);
   return { server, adminServer, registry };
 }

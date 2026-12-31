@@ -279,8 +279,36 @@ describe('word language (spec 006)', () => {
 });
 
 describe('rollout admission draining (spec 012)', () => {
+  const token = 'test-token-for-rollout-control-only';
+
+  it('AC-012-18: rejects missing and invalid credentials without changing drain state', async () => {
+    server = await startTestServer({ adminToken: token });
+    for (const authorization of [undefined, 'Bearer incorrect']) {
+      const headers = authorization ? { authorization } : {};
+      for (const [method, url] of [
+        ['GET', '/internal/drain'],
+        ['POST', '/internal/drain/lock'],
+        ['POST', '/internal/drain/unlock'],
+      ] as const) {
+        const response = await server.app.adminServer.inject({ method, url, headers });
+        expect(response.statusCode).toBe(401);
+      }
+      expect(server.app.registry.drainStatus().draining).toBe(false);
+    }
+    await server.app.adminServer.inject({
+      method: 'POST',
+      url: '/internal/drain/lock',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(server.app.registry.drainStatus().draining).toBe(true);
+    expect(
+      (await server.app.adminServer.inject({ method: 'POST', url: '/internal/drain/unlock' }))
+        .statusCode,
+    ).toBe(401);
+    expect(server.app.registry.drainStatus().draining).toBe(true);
+  });
   it('AC-012-16: draining blocks new rooms atomically while preserving active drawing turns, spectators, 60s seat reservations, 5m empty-room retention, and 30m auto-release', async () => {
-    server = await startTestServer();
+    server = await startTestServer({ adminToken: token });
     const { code } = (await (
       await fetch(`${server.url}/api/rooms`, {
         method: 'POST',
@@ -302,6 +330,7 @@ describe('rollout admission draining (spec 012)', () => {
 
     // Lock admission via internal admin server while active game + spectator are running
     const lockRes = await server.app.adminServer.inject({
+      headers: { authorization: `Bearer ${token}` },
       method: 'POST',
       url: '/internal/drain/lock',
       payload: { reason: 'argocd-presync', ttlMs: 30 * 60_000 },
@@ -359,6 +388,7 @@ describe('rollout admission draining (spec 012)', () => {
 
     // Unlock restores creation immediately
     const unlockRes = await server.app.adminServer.inject({
+      headers: { authorization: `Bearer ${token}` },
       method: 'POST',
       url: '/internal/drain/unlock',
     });
@@ -373,12 +403,13 @@ describe('rollout admission draining (spec 012)', () => {
   });
 
   it('AC-012-17: internal drain endpoints are unreachable on the public HTTP port', async () => {
-    server = await startTestServer();
+    server = await startTestServer({ adminToken: token });
     for (const path of ['/internal/drain', '/internal/drain/lock', '/internal/drain/unlock']) {
       const res = await fetch(`${server.url}${path}`);
       expect(res.status).toBe(404);
     }
     const adminRes = await server.app.adminServer.inject({
+      headers: { authorization: `Bearer ${token}` },
       method: 'GET',
       url: '/internal/drain',
     });
